@@ -1,0 +1,11 @@
+torch
+transformers
+pillow
+mss
+pytesseract
+librosa
+soundfile
+soundcard
+opencv-python
+numpy
+pytest
