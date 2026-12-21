@@ -37,12 +37,16 @@ class Monitor:
             raise ValueError(f"{mode} mode is not built yet")
         self.mode, self.region, self.grab, self.scorers = mode, region, grab, scorers
         self.timeline, self.recent = [], deque(maxlen=SMOOTH)
+        self.last_audio = None  # (samples, sr) of the latest capture, for the spectrogram; never saved to disk
         self.t0 = time.time()
 
     def step(self):
         """One capture and score. Returns (smoothed probability or None, verdict text).
         A scorer may return p or (p, note); the note (e.g. "video only (no audio)") is shown with the verdict."""
         cap = self.grab(self.region)
+        audio = cap.get("audio") if isinstance(cap, dict) else cap if self.mode == "voice" else None
+        if audio is not None and audio[0] is not None:
+            self.last_audio = audio
         if is_black(cap["frame"] if isinstance(cap, dict) else cap):
             return None, BLACK
         out = self.scorers[self.mode](cap)
@@ -61,6 +65,21 @@ class Monitor:
         flagged = [t for t, p in self.timeline if verdict(p) == "Likely AI"]
         out = f"{len(ps)} checks, average AI score {sum(ps) / len(ps):.0%}, {len(flagged)} flagged as likely AI"
         return out + (f" (first at {flagged[0]}s)" if flagged else "")
+
+
+def spectrogram(x, sr, size=(280, 60), n_fft=512, hop=256):
+    """Log-magnitude spectrogram (0-8 kHz) as a greyscale PIL image: dark = quiet, bright = loud."""
+    import numpy as np
+    from PIL import Image
+
+    x = np.asarray(x, np.float32)
+    if len(x) < n_fft:
+        x = np.pad(x, (0, n_fft - len(x)))
+    frames = np.lib.stride_tricks.sliding_window_view(x, n_fft)[::hop] * np.hanning(n_fft)
+    mag = 20 * np.log10(np.abs(np.fft.rfft(frames, axis=1)).T + 1e-6)
+    mag = mag[: int(len(mag) * min(1.0, 8000 / (sr / 2)))]  # keep 0-8 kHz
+    mag = np.clip((mag - (mag.max() - 70)) / 70, 0, 1)[::-1]  # 70 dB range, low frequencies at the bottom
+    return Image.fromarray((mag * 255).astype(np.uint8)).resize(size, Image.BILINEAR)
 
 
 def default_scorers():

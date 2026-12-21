@@ -27,12 +27,15 @@ class App:
         for m, ready in MODES.items():
             ttk.Radiobutton(row, text=m if ready else f"{m} (soon)", value=m, variable=self.mode,
                             state="normal" if ready else "disabled").pack(side="left", padx=4)
-        ttk.Button(root, text="Select region", command=self.pick).pack(pady=4)
+        btns = ttk.Frame(root); btns.pack(pady=4)
+        ttk.Button(btns, text="Select region", command=self.pick).pack(side="left", padx=4)
+        ttk.Button(btns, text="Heatmap (image)", command=self.heat).pack(side="left", padx=4)
         self.toggle = tk.Button(root, text="OFF", font=("Arial", 22, "bold"), width=8, bg="#888", fg="white", command=self.flip)
         self.toggle.pack(pady=6)
         self.bar = ttk.Progressbar(root, length=260, maximum=100); self.bar.pack(pady=4)
         self.chart = tk.Canvas(root, width=280, height=60, bg="white", highlightthickness=1, highlightbackground="#ccc")
         self.chart.pack(pady=2)
+        self.spec = tk.Label(root, bd=0); self.spec.pack(pady=2)  # spectrogram (voice / video only)
         self.label = tk.Label(root, text="Pick a region, then turn it on (Voice needs no region)", wraplength=300)
         self.label.pack(pady=4)
         tk.Label(root, text=LIMITS, wraplength=300, fg="#555", font=("Arial", 7), justify="left").pack(padx=8, pady=(2, 8))
@@ -46,6 +49,35 @@ class App:
         self.region = select_region(self.root)
         self.root.deiconify()
         self.say("Region set" if self.region else "No region chosen")
+
+    def heat(self):
+        """One-off patch heatmap of the selected region (image detector). Qualitative only."""
+        if not self.region:
+            self.say("Select a region first"); return
+        self.say("Computing heatmap...")
+
+        def run():
+            try:
+                from capture import grab
+                from heatmap import overlay, patch_scores
+                from scoring import score_image
+
+                img = grab(self.region)
+                self.q.put(("heat", (overlay(img, patch_scores(img, score_image)), score_image(img))))
+            except Exception as e:
+                self.q.put(("error", f"Heatmap failed: {e}"))
+        threading.Thread(target=run, daemon=True).start()
+
+    def show_heat(self, img, whole):
+        from PIL import ImageTk
+
+        win = tk.Toplevel(self.root); win.title("LiveLens heatmap (qualitative, estimate)")
+        img = img.copy(); img.thumbnail((800, 600))
+        win.photo = ImageTk.PhotoImage(img)  # keep a reference or Tk drops the image
+        tk.Label(win, image=win.photo).pack()
+        tk.Label(win, text=f"Whole region: {whole:.0%} AI. Red = patches the model scores as more AI-like. "
+                           "Not proof, and not checked against edit masks.", wraplength=780).pack(pady=4)
+        self.say("Heatmap shown")
 
     def flip(self):
         if self.loading:
@@ -98,6 +130,8 @@ class App:
             kind, val = self.q.get()
             if kind == "ready":
                 self.loading = False; self.start(val)
+            elif kind == "heat":
+                self.show_heat(*val)
             elif kind == "error":
                 self.loading = False; self.toggle.config(text="OFF", bg="#888"); self.say(val, error=True)
             elif self.on:
@@ -105,6 +139,13 @@ class App:
                 self.bar["value"] = 0 if p is None else p * 100
                 self.say(text if p is None else f"{text}: {p:.0%} AI (estimate, not proof)", error=text.startswith("Error"))
                 self.draw()
+                if self.mon.last_audio is not None:
+                    from PIL import ImageTk
+
+                    from livelens import spectrogram
+
+                    self.spec.photo = ImageTk.PhotoImage(spectrogram(*self.mon.last_audio))
+                    self.spec.config(image=self.spec.photo)
         self.root.after(200, self.poll)
 
 

@@ -45,3 +45,16 @@ def test_mode_specific_reasons_and_fusion_note():
     assert "No audio" in Monitor("voice", None, lambda r: (None, 16000), {"voice": lambda c: None}).step()[1]
     m = Monitor("video", {"left": 0}, lambda r: {"frame": "f"}, {"video": lambda b: (0.9, "video only (no audio)")})
     assert m.step() == (0.9, "Likely AI, video only (no audio)")
+
+
+def test_spectrogram_shows_tone_at_right_height_and_monitor_keeps_last_audio():
+    import numpy as np
+    from livelens import spectrogram
+    sr = 16000
+    x = np.sin(2 * np.pi * 2000 * np.arange(sr) / sr).astype("float32")  # 2 kHz = 1/4 of the 0-8 kHz range
+    a = np.asarray(spectrogram(x, sr, size=(100, 80)), float)
+    row = a.mean(1).argmax()
+    assert abs(row - 80 * 3 / 4) <= 3  # flipped: 2 kHz sits a quarter of the way up from the bottom
+    m = Monitor("voice", None, lambda r: (x, sr), {"voice": lambda c: 0.5})
+    m.step()
+    assert m.last_audio[1] == sr
