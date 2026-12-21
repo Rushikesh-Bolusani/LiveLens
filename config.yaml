@@ -1,0 +1,7 @@
+# Values used by evaluation scripts. App thresholds live in scoring.py / fusion.py / video.py until tuned on dev (L4).
+seed: 42
+dev_fraction: 0.4        # dev ~40% (tuning), test ~60% (evaluated once)
+target_fpr: 0.05         # thresholds picked on dev for <= 5% humans wrongly flagged
+bootstrap_n: 1000
+manifest: data/manifest.csv
+reports: reports

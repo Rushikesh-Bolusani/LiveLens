@@ -2,10 +2,21 @@
 import time
 from collections import deque
 
-from scoring import verdict
+from scoring import MIN_WORDS, verdict
 
 MODES = {"image": True, "text": True, "voice": True, "video": True}  # False = not built yet
 SMOOTH = 3  # shortcut: mean of the last 3 scores hides single-frame flicker; tune after evaluation
+NOTHING = {"text": f"Too short to judge (under {MIN_WORDS} words read)", "voice": "No audio detected (silent, or no audio device)",
+           "image": "Nothing to judge", "video": "Nothing to judge (no frame and no audio)"}
+BLACK = "Region is black: protected (DRM) video cannot be analysed. No result."
+
+
+def is_black(img):
+    """Protected video often captures as pure black; never score that."""
+    import numpy as np
+    from PIL import Image
+
+    return isinstance(img, Image.Image) and int(np.asarray(img).max()) < 8
 
 
 def ocr(img):
@@ -29,15 +40,19 @@ class Monitor:
         self.t0 = time.time()
 
     def step(self):
-        """One capture and score. Returns (smoothed probability or None, verdict text)."""
-        img = self.grab(self.region)
-        p = self.scorers[self.mode](img)
-        if p is None:  # text too short to judge
-            return None, "Nothing to judge (too short, silent or no audio)"
+        """One capture and score. Returns (smoothed probability or None, verdict text).
+        A scorer may return p or (p, note); the note (e.g. "video only (no audio)") is shown with the verdict."""
+        cap = self.grab(self.region)
+        if is_black(cap["frame"] if isinstance(cap, dict) else cap):
+            return None, BLACK
+        out = self.scorers[self.mode](cap)
+        p, note = out if isinstance(out, tuple) else (out, "")
+        if p is None:
+            return None, NOTHING[self.mode]
         self.recent.append(p)
         s = sum(self.recent) / len(self.recent)
         self.timeline.append((round(time.time() - self.t0, 1), s))
-        return s, verdict(s)
+        return s, verdict(s) + (f", {note}" if note else "")
 
     def summary(self):
         if not self.timeline:
@@ -57,9 +72,26 @@ def default_scorers():
         return None if clip[0] is None else score_voice(*clip)
 
     def video(bundle):  # bundle = {"frame": image, "audio": (samples, sr)}
-        return fuse(score_image(bundle["frame"]), voice(bundle["audio"]))[0]
+        return fuse(score_image(bundle["frame"]), voice(bundle["audio"]))  # (score, note) so the UI says "video only"
 
     return {"image": score_image, "text": lambda img: score_text(ocr(img)), "voice": voice, "video": video}
+
+
+def warm_up(mode):
+    """Load the models a mode needs (and check the OCR program) before the first check, so errors show up at ON."""
+    from scoring import detector
+
+    if mode in ("image", "video"):
+        detector("image")
+    if mode == "text":
+        from PIL import Image
+
+        ocr(Image.new("RGB", (40, 20), "white"))  # raises with a clear message if Tesseract is missing
+        detector("text")
+    if mode in ("voice", "video"):
+        from voice import load
+
+        load()
 
 
 def default_grab(mode, seconds=4.0):

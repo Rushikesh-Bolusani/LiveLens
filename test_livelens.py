@@ -29,3 +29,19 @@ def test_real_scoring_math_on_fake_model():
     assert score_text("word " * 50, det=fake) == 0.8
     assert score_text("too short", det=fake) is None
     assert ai_prob([{"label": "fake", "score": 0.3}, {"label": "real", "score": 0.7}]) == 0.3
+
+
+def test_black_region_is_never_scored():
+    from PIL import Image
+    m = mk(scores=(0.9,), grab=lambda r: Image.new("RGB", (40, 40)))
+    p, text = m.step()
+    assert p is None and "protected" in text and m.summary() == "No scores yet."
+    m = Monitor("video", {"left": 0}, lambda r: {"frame": Image.new("RGB", (9, 9)), "audio": (None, 16000)}, {"video": lambda b: 0.9})
+    assert m.step()[0] is None
+
+
+def test_mode_specific_reasons_and_fusion_note():
+    assert "Too short" in mk("text", scores=(None,)).step()[1]
+    assert "No audio" in Monitor("voice", None, lambda r: (None, 16000), {"voice": lambda c: None}).step()[1]
+    m = Monitor("video", {"left": 0}, lambda r: {"frame": "f"}, {"video": lambda b: (0.9, "video only (no audio)")})
+    assert m.step() == (0.9, "Likely AI, video only (no audio)")

@@ -1,11 +1,17 @@
-torch
-transformers
-pillow
-mss
-pytesseract
-librosa
-soundfile
-soundcard
-opencv-python
-numpy
-pytest
+# Tested 2026-12-22 on Windows 11, Python 3.14.4.
+# GPU (NVIDIA): pip install torch==2.14.1 --index-url https://download.pytorch.org/whl/cu130   (CPU-only also works)
+torch==2.14.1
+transformers==5.27.1
+huggingface_hub==2.8.0
+pillow==13.0.0
+mss==10.2.0
+pytesseract==0.3.13
+librosa==1.1.0
+soundfile==0.14.0
+soundcard==0.4.6
+opencv-python==5.1.0.95
+numpy==2.5.5
+scikit-learn==1.10.0
+PyYAML==6.0.5
+requests==2.34.2
+pytest==9.2.0
