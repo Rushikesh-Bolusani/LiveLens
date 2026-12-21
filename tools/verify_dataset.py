@@ -40,7 +40,7 @@ def probe(r):
         x, sr = sf.read(p, dtype="float32", always_2d=True)
         x = x.mean(1)
         lead = int(np.argmax(np.abs(x) > 0.01)) / sr if np.any(np.abs(x) > 0.01) else len(x) / sr
-        return {"sr": sr, "duration": round(len(x) / sr, 2), "rms_db": round(20 * np.log10(np.sqrt(np.mean(x ** 2)) + 1e-9), 1),
+        return {"sr": sr, "duration": round(len(x) / sr, 2), "rms_db": round(float(20 * np.log10(np.sqrt(np.mean(x ** 2)) + 1e-9)), 1),
                 "lead_silence_s": round(lead, 2), "format": os.path.splitext(p)[1]}, None
     if m == "video":
         import cv2
@@ -79,6 +79,20 @@ def describe(vals):
         return f"median {np.median(a):g}, range {a.min():g}-{a.max():g}"
     c = collections.Counter(map(str, vals)).most_common(4)
     return ", ".join(f"{k}: {v}" for k, v in c)
+
+
+def feature_auc(real, ai):
+    """How well a trivial feature alone separates the classes (0.5 = not at all; near 0 or 1 = a shortcut).
+    Categorical features (format, mode) are encoded by how often each value is AI. None if not computable."""
+    from sklearn.metrics import roc_auc_score
+
+    vals = [v for v in real + ai]
+    if any(v is None for v in vals) or len(set(map(str, vals))) < 2:
+        return None
+    if not all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in vals):
+        share = {k: sum(str(x) == k for x in ai) / sum(str(x) == k for x in vals) for k in set(map(str, vals))}
+        vals = [share[str(v)] for v in vals]
+    return float(roc_auc_score([0] * len(real) + [1] * len(ai), vals))
 
 
 def main():
@@ -124,14 +138,17 @@ def main():
     L += ["## 5. Shortcut check (real vs ai must not differ in trivial ways)", ""]
     for m in sorted({r["modality"] for r in rows}):
         keys = sorted({k for r in rows if r["modality"] == m and r["id"] in feats for k in feats[r["id"]] if k != "dhash"})
-        L += [f"### {m}", "", "| feature | real | ai |", "|---|---|---|"]
+        L += [f"### {m}", "", "| feature | real | ai | AUC of feature alone | flag |", "|---|---|---|---|---|"]
         for k in keys:
             v = {lab: [feats[r["id"]].get(k) for r in rows if r["modality"] == m and r["label"] == lab and r["id"] in feats]
                  for lab in ("real", "ai")}
-            L.append(f"| {k} | {describe(v['real'])} | {describe(v['ai'])} |")
+            a = feature_auc(v["real"], v["ai"])
+            flag = "SHORTCUT" if a is not None and abs(a - 0.5) >= 0.2 else ""
+            L.append(f"| {k} | {describe(v['real'])} | {describe(v['ai'])} | {'-' if a is None else f'{a:.2f}'} | {flag} |")
         L.append("")
-    L.append("Read this table: any feature that separates the classes by itself (format, size, sample rate, length) "
-             "is a shortcut and must be removed by re-encoding or matching before approval.\n")
+    L.append("Read this table: a feature whose AUC alone is far from 0.5 (flag SHORTCUT: <= 0.30 or >= 0.70) separates the "
+             "classes by itself. A detector could score well by learning it instead of real AI traces. Mitigate by matching "
+             "(evaluation condition: resize + re-encode, plan 7.3b) and report results per condition.\n")
 
     rnd, L2 = random.Random(42), ["## 6. Label sanity samples (20 per class per modality)", ""]
     for m in sorted({r["modality"] for r in rows}):

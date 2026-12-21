@@ -27,3 +27,15 @@ def test_evaluation_refuses_without_approval(monkeypatch, tmp_path):
     monkeypatch.setattr(E, "require_approval", lambda: dataset.require_approval(tmp_path / "m.csv", tmp_path / "none.txt"))
     with pytest.raises(SystemExit, match="not approved"):
         E.main(["voice"])
+
+
+def test_image_conditions_remove_size_and_go_through_screen_capture():
+    from PIL import Image
+    big = Image.new("RGB", (2048, 1024), (30, 120, 200))
+    m = E.matched(big)
+    assert max(m.size) == 512
+    show = E.ScreenShow()
+    cap = show(Image.new("RGB", (300, 200), (200, 40, 40)))
+    show.root.destroy()
+    px = np.asarray(cap).reshape(-1, 3).mean(0)
+    assert cap.size == (300, 200) and abs(px[0] - 200) < 15 and abs(px[1] - 40) < 15  # we captured what we showed

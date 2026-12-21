@@ -6,6 +6,7 @@ from tkinter import ttk
 
 from capture import select_region
 from livelens import MODES, Monitor, default_grab, default_scorers, warm_up
+from scoring import UNCERTAIN
 
 INTERVAL = 1.5  # seconds between checks
 LIMITS = ("Estimates from pretrained models, not proof: never use them to accuse a person. Accuracy drops on "
@@ -30,6 +31,8 @@ class App:
         self.toggle = tk.Button(root, text="OFF", font=("Arial", 22, "bold"), width=8, bg="#888", fg="white", command=self.flip)
         self.toggle.pack(pady=6)
         self.bar = ttk.Progressbar(root, length=260, maximum=100); self.bar.pack(pady=4)
+        self.chart = tk.Canvas(root, width=280, height=60, bg="white", highlightthickness=1, highlightbackground="#ccc")
+        self.chart.pack(pady=2)
         self.label = tk.Label(root, text="Pick a region, then turn it on (Voice needs no region)", wraplength=300)
         self.label.pack(pady=4)
         tk.Label(root, text=LIMITS, wraplength=300, fg="#555", font=("Arial", 7), justify="left").pack(padx=8, pady=(2, 8))
@@ -65,8 +68,20 @@ class App:
         except Exception as e:  # missing model, no internet, no OCR program, no audio device
             self.q.put(("error", f"Cannot start: {e}"))
 
+    def draw(self):
+        """Timeline of smoothed scores (last 60 checks); the shaded strip is the uncertain band."""
+        c, w, h = self.chart, 280, 60
+        c.delete("all")
+        c.create_rectangle(0, h * (1 - UNCERTAIN[1]), w, h * (1 - UNCERTAIN[0]), fill="#eee", outline="")
+        pts = [p for _, p in (self.mon.timeline if self.mon else [])][-60:]
+        if len(pts) > 1:
+            xy = [v for i, p in enumerate(pts) for v in (i * w / (len(pts) - 1), h * (1 - p))]
+            c.create_line(*xy, fill="#1e90ff", width=2)
+        c.create_text(4, 2, anchor="nw", text="AI", fill="#999", font=("Arial", 7))
+        c.create_text(4, h - 2, anchor="sw", text="human", fill="#999", font=("Arial", 7))
+
     def start(self, mon):
-        self.mon, self.on = mon, True; self.stop.clear()
+        self.mon, self.on = mon, True; self.stop.clear(); self.draw()  # new ON clears the old timeline
         threading.Thread(target=self.work, daemon=True).start()
         self.toggle.config(text="ON", bg="#1e90ff"); self.say("Running...")
 
@@ -89,6 +104,7 @@ class App:
                 p, text = val
                 self.bar["value"] = 0 if p is None else p * 100
                 self.say(text if p is None else f"{text}: {p:.0%} AI (estimate, not proof)", error=text.startswith("Error"))
+                self.draw()
         self.root.after(200, self.poll)
 
 

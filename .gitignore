@@ -5,3 +5,7 @@ data/
 debug_captures/
 *.wav
 *.mp4
+reports/previews/
+reports/dataset_report.md
+reports/*_scores.csv
+DATASET_APPROVED.txt

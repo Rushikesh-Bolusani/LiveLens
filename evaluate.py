@@ -19,7 +19,41 @@ CFG = yaml.safe_load(open(os.path.join(HERE, "config.yaml")))
 REPORTS = os.path.join(HERE, CFG["reports"])
 
 
-def scorer(modality, model=None):
+def matched(img, side=512, q=90):
+    """Plan 7.3b: same max side and same JPEG encoding for every image, removing size/format shortcuts."""
+    import io
+
+    from PIL import Image
+
+    img = img.copy(); img.thumbnail((side, side))
+    buf = io.BytesIO(); img.save(buf, "JPEG", quality=q)
+    return Image.open(io.BytesIO(buf.getvalue())).convert("RGB")
+
+
+class ScreenShow:
+    """Plan 7.3c: show the image on screen and capture it with the app's own capture code (the live-app gap)."""
+
+    def __init__(self, side=512):
+        import tkinter as tk
+
+        self.tk, self.side = tk, side
+        self.root = tk.Tk(); self.root.overrideredirect(True); self.root.attributes("-topmost", True)
+        self.root.geometry(f"{side}x{side}+40+40"); self.label = tk.Label(self.root, bd=0, bg="black"); self.label.pack()
+
+    def __call__(self, img):
+        from PIL import ImageTk
+
+        from capture import grab
+
+        img = img.copy(); img.thumbnail((self.side, self.side))
+        ph = ImageTk.PhotoImage(img)
+        self.label.config(image=ph); self.root.geometry(f"{img.width}x{img.height}+40+40")
+        for _ in range(3):
+            self.root.update(); self.root.after(60); self.root.update()
+        return grab({"left": self.root.winfo_rootx(), "top": self.root.winfo_rooty(), "width": img.width, "height": img.height})
+
+
+def scorer(modality, model=None, condition="original"):
     """Returns f(path) -> P(AI) or None (cannot judge). `model` picks e.g. image_alt or AASIST."""
     if modality == "text":
         from scoring import detector, score_text
@@ -32,7 +66,8 @@ def scorer(modality, model=None):
         from scoring import detector, score_image
 
         det = detector(model or "image")
-        return lambda p: score_image(Image.open(p).convert("RGB"), det=det)
+        prep = {"original": lambda im: im, "matched": matched, "screen": ScreenShow() if condition == "screen" else None}[condition]
+        return lambda p: score_image(prep(Image.open(p).convert("RGB")), det=det)
     if modality == "voice":
         import soundfile as sf
 
@@ -45,10 +80,10 @@ def scorer(modality, model=None):
     raise ValueError(modality)
 
 
-def score_split(modality, split, model=None, rows=None, root=None):
+def score_split(modality, split, model=None, rows=None, root=None, condition="original"):
     rows = [r for r in (rows or load()) if r["modality"] == modality and r["split"] == split]
     root = root or os.path.dirname(MANIFEST)
-    f = scorer(modality, model)
+    f = scorer(modality, model, condition)
     for i, r in enumerate(rows):
         r["score"] = f(os.path.join(root, r["path"]))
         if i % 50 == 0:
@@ -91,9 +126,10 @@ def main(argv=None):
     ap.add_argument("modality", choices=["text", "image", "voice"])
     ap.add_argument("--model", help="alternative model key, e.g. image_alt or AASIST")
     ap.add_argument("--test", action="store_true", help="evaluate the test split ONCE with the dev threshold")
+    ap.add_argument("--condition", default="original", choices=["original", "matched", "screen"], help="image only (plan 7.3)")
     a = ap.parse_args(argv)
     require_approval()
-    tag = f"{a.modality}_{a.model or 'default'}"
+    tag = f"{a.modality}_{a.model or 'default'}" + ("" if a.condition == "original" else f"_{a.condition}")
     os.makedirs(REPORTS, exist_ok=True)
     thr_file = os.path.join(REPORTS, f"{tag}_dev_threshold.json")
     if a.test:
@@ -102,7 +138,7 @@ def main(argv=None):
         thr = json.load(open(thr_file))["threshold"]
         with open(os.path.join(REPORTS, "test_runs.log"), "a") as f:  # honesty log: every test run is recorded
             f.write(f"{datetime.datetime.now().isoformat(timespec='seconds')} {tag} thr={thr}\n")
-    rows = score_split(a.modality, "test" if a.test else "dev", a.model)
+    rows = score_split(a.modality, "test" if a.test else "dev", a.model, condition=a.condition)
     if not a.test:
         judged = [r for r in rows if r["score"] is not None]
         thr = M.threshold_for_fpr([r["label"] == "ai" for r in judged], [r["score"] for r in judged], CFG["target_fpr"])

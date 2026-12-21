@@ -16,7 +16,7 @@ if sys.platform == "win32":  # make Tk and mss use the same physical pixels on s
 
 def grab(region):
     """region = {left, top, width, height} in screen pixels."""
-    with mss.mss() as sct:
+    with mss.MSS() as sct:
         shot = sct.grab(region)
     return Image.frombytes("RGB", shot.size, shot.bgra, "raw", "BGRX")
 
