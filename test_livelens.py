@@ -67,3 +67,11 @@ def test_unvalidated_voice_never_gives_a_verdict():
     p, text = m.step()
     assert p == 0.99 and text.startswith("Uncertain, no verdict") and "Likely" not in text
     assert "0 flagged" in m.summary()
+
+
+def test_video_verdict_ignores_unvalidated_voice():
+    from livelens import video_frame_only
+    p, note = video_frame_only(0.1, 0.99)  # real-looking frame, voice model shouting "AI"
+    assert p == 0.1 and "99%" in note and "not counted" in note
+    assert video_frame_only(0.7, None) == (0.7, "frame only (no audio)")
+    assert video_frame_only(None, 0.99)[0] is None

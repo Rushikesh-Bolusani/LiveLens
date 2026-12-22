@@ -98,9 +98,20 @@ def default_scorers():
         return None if clip[0] is None else score_voice(*clip)
 
     def video(bundle):  # bundle = {"frame": image, "audio": (samples, sr)}
-        return fuse(score_image(bundle["frame"]), voice(bundle["audio"]))  # (score, note) so the UI says "video only"
+        frame, audio = score_image(bundle["frame"]), voice(bundle["audio"])
+        if "voice" in UNVALIDATED:  # an unvalidated voice score must not sway the verdict; show it, don't count it
+            return video_frame_only(frame, audio)
+        return fuse(frame, audio)  # (score, note) so the UI says "video only"
 
     return {"image": score_image, "text": lambda img: score_text(ocr(img)), "voice": voice, "video": video}
+
+
+def video_frame_only(frame, audio):
+    if frame is None:
+        return None, ""
+    if audio is None:
+        return frame, "frame only (no audio)"
+    return frame, f"judged on the frame; the voice model said {audio:.0%} but is not counted (not validated on real-world audio)"
 
 
 def warm_up(mode):
