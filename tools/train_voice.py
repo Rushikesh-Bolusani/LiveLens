@@ -141,13 +141,13 @@ def train_head(X, y, Xd, yd, epochs=40, lr=1e-3, wd=1e-2, seed=0):
     dev = V.device()
     h = V.Head().to(dev)
     opt = torch.optim.AdamW(h.parameters(), lr=lr, weight_decay=wd)
-    Xt, yt = torch.from_numpy(X).to(dev), torch.from_numpy(y.astype(np.float32)).to(dev)
+    Xt, yt = torch.from_numpy(X), torch.from_numpy(y.astype(np.float32))  # stay in RAM; batches go to the GPU (VRAM is shared)
     pos_w = torch.tensor((y == 0).sum() / max(1, (y == 1).sum()), device=dev)
     best, state = 9.0, None
     for ep in range(epochs):
         h.train()
-        for idx in torch.randperm(len(Xt), device=dev).split(256):
-            loss = torch.nn.functional.binary_cross_entropy_with_logits(h(Xt[idx]), yt[idx], pos_weight=pos_w)
+        for idx in torch.randperm(len(Xt)).split(256):
+            loss = torch.nn.functional.binary_cross_entropy_with_logits(h(Xt[idx].to(dev)), yt[idx].to(dev), pos_weight=pos_w)
             opt.zero_grad(), loss.backward(), opt.step()
         e = eer(yd, predict(h, Xd))
         if e < best:
@@ -192,7 +192,7 @@ def main_train():
     grp = np.array([m["ds"] + ":" + m["group"] for m in meta])
     sp = np.array([split_of(g) for g in grp])
     gen = np.array([m["gen"] for m in meta])
-    lb, lbt = loopback_set(), loopback_set("loopback_train")
+    lb, lbt, lb2 = loopback_set(), loopback_set("loopback_train"), loopback_set("loopback_test2")
     if lbt is not None:  # real-chain train recordings: 15% of their groups become a real-chain DEV set for model choice
         lbt_dev = np.array([split_of(g + "#lbdev", test=0.0, dev=0.15) == "dev" for g in lbt[3]])  # salted: all are train-split groups
         assert len(set(lbt[1][lbt_dev])) == 2 and len(set(lbt[1][~lbt_dev])) == 2, "real-chain dev/train need both classes"
@@ -228,7 +228,13 @@ def main_train():
             out.append(f"| {name} | " + row("real loopback DEV (model choice)", lbt[1][lbt_dev], predict(h, lbt[0][lbt_dev]), np.array(lbt[3])[lbt_dev])[2:])
         if lb is not None:
             out.append(f"| {name} | " + row(f"**real loopback TEST** ({lb[2]})", lb[1], predict(h, lb[0]), lb[3])[2:])
-    if lbt is not None:  # choose on the real-chain dev set (Rule 3), never on test
+        if lb2 is not None:
+            out.append(f"| {name} | " + row("**real loopback TEST 2** (fresh clips, recorded after the choice)", lb2[1], predict(h, lb2[0]), lb2[3])[2:])
+    if os.environ.get("VOICE_SHIP"):  # a choice made outside this rule; the report says so
+        name = os.environ["VOICE_SHIP"]
+        out += ["", f"Choice override: **{name}** was picked after TEST 1 was seen (the dev-set rule picked a model with "
+                "far worse TEST 1; the real-chain dev set has only 37 AI clips). TEST 2 was recorded afterwards and is the clean number."]
+    elif lbt is not None:  # choose on the real-chain dev set (Rule 3), never on test
         name = min(models, key=lambda k: eer(lbt[1][lbt_dev], predict(models[k][0], lbt[0][lbt_dev])))
     else:
         name = "+aug" if "+aug" in models else "clean"

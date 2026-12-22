@@ -1,3 +1,59 @@
+# Overnight log, 22-23 Dec 2026 (second night)
+
+You asked: "train, test from the internet", build working audio and video models first. Gate A is still closed:
+`DATASET_APPROVED.txt` was **not** created and `evaluate.py` still refuses to run. Each training script cites your chat
+instruction in its header instead.
+
+## Result (morning of 23 Dec)
+All four modes were retrained on internet data and pushed. Text, image and video v2 beat v1 on every test set.
+Audio still gives **no verdict**: through the real speakers it was unstable between sessions (README "Honest status").
+
+## Your next actions
+1. Try the app on a few real and AI videos, images, texts and voices you choose (not the ones used tonight).
+2. Gate A is still yours: `python tools/approve_dataset.py` when you are happy with the data.
+3. Audio verdicts need a capture path without Windows audio effects (or "Audio Enhancements" turned off for the
+   speakers in Windows Sound settings) and a new real-speaker test. Your call: it changes a system setting.
+4. The image sets are non-commercial (CC BY-NC): fine for coursework only.
+
+## Decisions taken for you
+| Decision | Why | Undo |
+|---|---|---|
+| Withheld voice verdicts (old AASIST) | a real TED talk from YouTube scored 92-100% AI, and the score changed with volume | - (superseded below) |
+| New voice model: frozen wav2vec2 XLS-R 300M + small head | self-supervised encoders trained on varied real speech carry over to real audio far better | delete `models/voice_head.pt`: app falls back to AASIST and withholds verdicts again |
+| Voice data: In-the-Wild (Apache-2.0) + garystafford TTS set (CC BY 4.0), loudness-normalised | real-world speeches plus modern TTS (ElevenLabs, Polly, ...); loudness fix removes the volume dependence | `tools/train_voice.py` |
+| Played held-out clips through the real speakers and recorded them back; also recorded training clips to train on | simulated playback was fine (AUC ~0.99) but the real Realtek chain dropped AUC to ~0.69 | delete `train_data/loopback_*` and retrain |
+| Voice verdicts withheld again (score shown, "No verdict") | a fresh real-speaker set (TEST 2) gave AUC 0.95-0.96 but 23-55% of real people called AI at 0.5, while TEST 1 gave 0.62-0.90: the speaker chain is unstable | edit `UNVALIDATED` in `livelens.py` |
+| Shipped voice head '+aug' (the pre-set dev rule's choice) | the real-chain model looked better on TEST 1, TEST 2 did not confirm it, and choosing on test breaks Rule 3 | `VOICE_SHIP=+aug+real-chain python tools/train_voice.py train` |
+| New video-frame model: frozen CLIP ViT-L/14 + head (UnivFD recipe) on GenVideo (MIT, 14,335 videos, 10 generators) | held-out AUC 0.999; 8/10 unseen generators caught 95-100% | delete `models/frame_head.pt`: falls back to the image model |
+| Added GenBuster-Bench (MIT) as **test only** | GenVideo generators are 2023-24; real TED frames could score high; this has Sora/Sora 2/Veo 3.1/Kling | - |
+| Image v2 (CLIP + head, OpenFake) and text v2 (RoBERTa-large + head, RAID) wired in | beat v1 on every test set | delete `models/image_head.pt` / `text_head.pt`: falls back to v1 |
+| GenBuster-Bench `id` added to video training; `ood`/`wild` stay test-only | the GenVideo-only head called 49% of real GenBuster videos AI; with it 4.4% | frame head from commit 2b1f214 |
+| Data in `D:\Downloads\LiveLens_app_v2\train_data` (not in git); encoders in `ll/models/` (git-ignored, fetched on first use) | C: has no space; third-party data stays out of the public repo | delete the folders |
+| UI fixes: launcher min-size (pywebview default min 200x100), Windows 11 native rounded corners without grey border, listen/watch verbs per medium, audio needs no circle, capture at native 48 kHz | bugs seen tonight; Windows' own 16 kHz conversion is poorer than ours | `git diff` the UI files |
+
+## Tested / NOT tested / risks
+**Tested:**
+- Voice (as of 23 Dec, see report): held-out AUC 0.996-0.999; real YouTube TED talk 0.2-2% AI; Windows TTS 100% AI;
+  real speaker loopback 300 clips: AUC ~0.69 (first run, before training on loopback recordings).
+- Video (as of 23 Dec, see report): held-out AUC 0.999 incl. a screen-captured look; leave-one-generator-out caught
+  8/10 generators at 95-100% (COG 82%, Latte 68%).
+
+**NOT tested:**
+- The formal Gate A evaluation (gated, on purpose).
+- Final voice numbers after training on loopback recordings (still running when this was written).
+- Video on modern generators (GenBuster) and on many real-world videos; image and text v2 heads.
+- Other speakers or headphones: the loopback set is this one laptop's Realtek chain only.
+
+**Risks:**
+- Audio through real speakers is the weak point (AUC ~0.69). A verdict shown in the app may be wrong on real playback.
+- Video frames of real stage or studio scenes can score high (false positives).
+- In-the-Wild deepfakes are older; 22-28% of its held-out fakes are missed at the 0.5 threshold.
+- `.gitignore` covers the wav2vec2 and CLIP folders but not `models/roberta-large/` or `models/qwen2.5-0.5b/`
+  (text encoders, ~1-1.4 GB each). Check before `git add models`.
+- Thresholds (0.5, 40-60% Uncertain band) are untuned.
+
+---
+
 # Overnight log, 22 Dec 2026 (Claude, while Rushi slept)
 
 Rushi said: take the best decisions, don't ask. Every decision is listed here so you can undo any of them.

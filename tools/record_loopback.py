@@ -1,7 +1,8 @@
 """Real playback-chain sets: play clips through this laptop's speakers and record them back with loopback, exactly
 the path the app uses (real time).
   python tools/record_loopback.py            # 300 held-out TEST clips -> loopback_test (reported, never trained on)
-  python tools/record_loopback.py train 1600 # TRAIN-split clips, cropped to 4 s -> loopback_train (trained on)"""
+  python tools/record_loopback.py train 1600 # TRAIN-split clips, cropped to 4 s -> loopback_train (trained on)
+  python tools/record_loopback.py test2      # 300 OTHER test-split clips -> loopback_test2 (fresh confirmation set)"""
 import json
 import os
 import sys
@@ -20,18 +21,20 @@ from voice import to_mono16k  # noqa: E402
 SPLIT = sys.argv[1] if len(sys.argv) > 1 else "test"
 OUT = os.path.join(ROOT, "loopback_" + SPLIT)
 PER_CLASS = int(sys.argv[2]) // 2 if len(sys.argv) > 2 else 150
+DATA_SPLIT = "test" if SPLIT == "test2" else SPLIT
+USED = {c["id"] for c in json.load(open(os.path.join(ROOT, "loopback_test", "meta.json")))["clips"]} if SPLIT == "test2" else set()
 CROP = 4.2 if SPLIT == "train" else None  # train clips: first 4.2 s is all the head sees
 
 
 def pick():
     """Balanced clips of the chosen split from both datasets (deterministic). Pass 1 picks ids, pass 2 decodes them,
     so the train split never sits in memory."""
-    rng = np.random.default_rng(3 if SPLIT == "test" else 11)
+    rng = np.random.default_rng({"test": 3, "test2": 29}.get(SPLIT, 11))
     chosen = []
     for src, n in ((gary_rows, PER_CLASS // 2), (itw_rows, PER_CLASS // 2)):
         pool = {0: [], 1: []}
         for m, x, sr in src():
-            if split_of(m["ds"] + ":" + m["group"]) == SPLIT and 3 <= len(x) / sr <= 10:
+            if split_of(m["ds"] + ":" + m["group"]) == DATA_SPLIT and m["id"] not in USED and 3 <= len(x) / sr <= 10:
                 pool[m["y"]].append(m["id"])
         ids = {pool[y][i] for y in (0, 1) for i in rng.choice(len(pool[y]), size=min(n, len(pool[y])), replace=False)}
         chosen += [(m, to_mono16k(x, sr)) for m, x, sr in src() if m["id"] in ids]
