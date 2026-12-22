@@ -1,4 +1,4 @@
-"""LiveLens: Circle to check (Ctrl+Alt+L, or click the floating launcher), then optionally Watch live.
+"""LiveLens: Circle to check (Ctrl+Alt+L, or click the floating launcher), then optionally keep checking live.
 Run: python app.py      Quit: hover the launcher and press its x.
 The UI is HTML/CSS in ui/ shown with pywebview (Edge WebView2); this file is the bridge to the local engine."""
 import base64
@@ -15,7 +15,7 @@ import webview
 from PIL import Image
 
 import capture  # noqa: F401  (DPI awareness before any window exists)
-from circle import LIMITS, auto_mode, parse_result, register_hotkey, select_box
+from circle import LIMITS, auto_mode, live_verb, parse_result, register_hotkey, select_box
 from livelens import Monitor, default_grab, default_scorers, ocr, spectrogram, warm_up
 from scoring import UNCERTAIN
 
@@ -135,7 +135,7 @@ class Api:
             from audio_capture import record
 
             def hear():
-                words = "Listening to what's playing" if m == "voice" else "Listening to the video's sound"
+                words = "Listening to what's playing" if m == "voice" else "Watching the frame, listening to its sound"
                 self._ov.evaluate_js(f"listen({LISTEN}, {json.dumps(words)})")
                 return record(LISTEN)
 
@@ -183,7 +183,7 @@ class Api:
         logical = region and {k: v / self._k for k, v in region.items()}
         x, y = pill_place(logical, self._screen, size)
         place(self._pill, self._mon["left"] / self._k + x, self._mon["top"] / self._k + y, *size, radius=20)
-        self._pill.evaluate_js(f"setup({json.dumps(f'Watching · {LABEL[mode]}')}, {json.dumps(list(UNCERTAIN))})")
+        self._pill.evaluate_js(f"setup({json.dumps(f'{live_verb(mode)} · {LABEL[mode]}')}, {json.dumps(list(UNCERTAIN))})")
         self._pill.show()
         self._stop = stop = threading.Event()
         self._live = threading.Thread(target=self._run_live, args=(mode, region, stop), daemon=True)

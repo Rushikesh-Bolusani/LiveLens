@@ -58,3 +58,12 @@ def test_spectrogram_shows_tone_at_right_height_and_monitor_keeps_last_audio():
     m = Monitor("voice", None, lambda r: (x, sr), {"voice": lambda c: 0.5})
     m.step()
     assert m.last_audio[1] == sr
+
+
+def test_unvalidated_voice_never_gives_a_verdict():
+    import numpy as np
+    clip = (np.ones(16000, "float32") * 0.1, 16000)
+    m = Monitor("voice", None, lambda r: clip, {"voice": lambda c: 0.99})
+    p, text = m.step()
+    assert p == 0.99 and text.startswith("Uncertain, no verdict") and "Likely" not in text
+    assert "0 flagged" in m.summary()

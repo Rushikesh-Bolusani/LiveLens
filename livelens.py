@@ -8,6 +8,10 @@ MODES = {"image": True, "text": True, "voice": True, "video": True}  # False = n
 SMOOTH = 3  # shortcut: mean of the last 3 scores hides single-frame flicker; tune after evaluation
 NOTHING = {"text": f"Too short to judge (under {MIN_WORDS} words read)", "voice": "No audio detected (silent, or no audio device)",
            "image": "Nothing to judge", "video": "Nothing to judge (no frame and no audio)"}
+# Modes whose model has not passed evaluation on real-world data never get a Likely AI / Likely human verdict.
+# Voice: AASIST (ASVspoof 2019 studio audio) scored a real TED talk on YouTube 0.92-1.00 "AI" (2026-12-22), and its
+# score swings with playback volume. Remove "voice" only after it is evaluated on approved in-the-wild data (Gate A).
+UNVALIDATED = {"voice": "No verdict: the voice model is not yet validated on real-world audio (it rated a real TED talk as AI)"}
 BLACK = "Region is black: protected (DRM) video cannot be analysed. No result."
 
 
@@ -56,13 +60,16 @@ class Monitor:
         self.recent.append(p)
         s = sum(self.recent) / len(self.recent)
         self.timeline.append((round(time.time() - self.t0, 1), s))
-        return s, verdict(s) + (f", {note}" if note else "")
+        return s, self.verdict(s) + (f", {note}" if note else "")
+
+    def verdict(self, p):
+        return f"Uncertain, {UNVALIDATED[self.mode][0].lower()}{UNVALIDATED[self.mode][1:]}" if self.mode in UNVALIDATED else verdict(p)
 
     def summary(self):
         if not self.timeline:
             return "No scores yet."
         ps = [p for _, p in self.timeline]
-        flagged = [t for t, p in self.timeline if verdict(p) == "Likely AI"]
+        flagged = [t for t, p in self.timeline if self.verdict(p) == "Likely AI"]
         out = f"{len(ps)} checks, average AI score {sum(ps) / len(ps):.0%}, {len(flagged)} flagged as likely AI"
         return out + (f" (first at {flagged[0]}s)" if flagged else "")
 

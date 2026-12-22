@@ -36,6 +36,15 @@ def select_box(points, size, tap_px=12):
     return tap_box(*points[0], size) if moved < tap_px else stroke_box(points, size=size)
 
 
+def live_verb(mode):
+    """The right verb per medium: images and text are watched, audio is listened to, video is both."""
+    return {"voice": "Listening", "video": "Watching & listening"}.get(mode, "Watching")
+
+
+def live_button(mode):
+    return {"voice": "Listen live", "video": "Watch & listen live"}.get(mode, "Watch live")
+
+
 def auto_mode(text):
     """Auto chip: enough readable words means check it as text, otherwise as an image."""
     return "text" if len(text.split()) >= MIN_WORDS else "image"

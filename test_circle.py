@@ -61,3 +61,12 @@ def test_live_pill_avoids_the_watched_region():
     assert (x, y) == (740, 1080 - 132 - 90)
     covered = {"left": 600, "top": 700, "width": 700, "height": 300}  # region where the pill would go
     assert pill_place(covered, screen, size)[1] == 24
+
+
+def test_verbs_match_the_medium():
+    assert C.live_verb("voice") == "Listening" and C.live_button("voice") == "Listen live"
+    assert C.live_verb("video") == "Watching & listening" and C.live_button("video") == "Watch & listen live"
+    assert C.live_verb("image") == C.live_verb("text") == "Watching" and C.live_button("text") == "Watch live"
+    page = (UI / "overlay.html").read_text(encoding="utf-8")
+    for mode in ("voice", "video"):  # the page's button text must agree with the Python helper
+        assert f'{mode}: "{C.live_button(mode)}"' in page
