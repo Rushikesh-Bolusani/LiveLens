@@ -18,6 +18,18 @@ def encoder(mod, check):
     return True, mod.fetch_encoder()
 
 
+def text_encoder(check):
+    import text_ssl
+
+    if not text_ssl.available():
+        return False, "no text_head.pt"
+    name = text_ssl.head()[1]
+    local = os.path.join(MODELS, name)
+    if check:
+        return os.path.exists(os.path.join(local, "config.json")), local
+    return True, text_ssl.fetch_encoder(name)
+
+
 def pipeline(kind, check):
     import scoring
 
@@ -58,6 +70,7 @@ def main():
     steps = [
         ("voice encoder", True, lambda: encoder(voice_ssl, check)),
         ("frame encoder", True, lambda: encoder(frame_ssl, check)),
+        ("text encoder", False, lambda: text_encoder(check)),
         ("image pipeline", True, lambda: pipeline("image", check)),
         ("text pipeline", True, lambda: pipeline("text", check)),
         ("tesseract OCR", True, lambda: tesseract(check)),

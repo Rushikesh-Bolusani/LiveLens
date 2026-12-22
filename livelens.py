@@ -110,6 +110,10 @@ def default_scorers():
     import frame_ssl
 
     score_frame = frame_ssl.score_frame if frame_ssl.available() else score_image  # video frames: trained head if present
+    import text_ssl
+
+    if text_ssl.available():  # text v2 (reports/text_training.md); v1 is the fallback
+        score_text = text_ssl.score_text
 
     def voice(clip):  # clip = (samples, sample_rate) or (None, sr) when no audio device
         return None if clip[0] is None else score_voice(*clip)
@@ -145,7 +149,12 @@ def warm_up(mode):
         from PIL import Image
 
         ocr(Image.new("RGB", (40, 20), "white"))  # raises with a clear message if Tesseract is missing
-        detector("text")
+        import text_ssl
+
+        if text_ssl.available():
+            text_ssl.encoder(text_ssl.head()[1])
+        else:
+            detector("text")
     if mode in ("voice", "video"):
         if _voice_v2():
             import voice_ssl
