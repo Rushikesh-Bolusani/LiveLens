@@ -51,3 +51,16 @@ Rushi asked in chat to "train, test from the internet" (22 Dec). These sets were
 
 Not used: 34data/gen-videos-* (no licence or card), AIGVDBench (378 GB; reals 94 GB), GenVidBench (no licence on HF).
 The provenance of the real videos in GenBuster and GenVideo is not stated on their cards (likely public web video).
+
+### Image and text (23 Dec 2026, same authority)
+
+| Modality | Dataset (pinned commit) | Licence | Used as |
+|---|---|---|---|
+| Image | ComplexDataLab/OpenFake @ d55c35d7 (core/train 2600+2600, core/test 700+700) | CC BY-NC 4.0 | train / dev (prompt-disjoint); test (unseen generators) |
+| Image | TheKernel01/Tiny-GenImage @ 89c4fe9e (validation) | CC BY-NC-SA 4.0 | out-of-domain test only |
+| Text | liamdugan/raid @ 865cac74 (13.2k human/AI pairs, split by source_id) | MIT | train / dev / test |
+| Text | browndw/human-ai-parallel-corpus (HAP-E) @ b514ff64 | MIT | out-of-domain test only |
+| Text | textsightai/ai-text-detection-benchmark-2026 @ 423b1768 | CC BY-SA 4.0 | out-of-domain test only |
+
+The two image sets are non-commercial: fine for this student project, not for a commercial release.
+HC3 (the v1 text model's training set) is not used anywhere.

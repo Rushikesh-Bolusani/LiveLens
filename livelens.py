@@ -124,7 +124,10 @@ def default_scorers():
             return video_frame_only(frame, audio)
         return fuse(frame, audio)  # (score, note) so the UI says "video only"
 
-    return {"image": score_image, "text": lambda img: score_text(ocr(img)), "voice": voice, "video": video}
+    import image_ssl
+
+    image = image_ssl.score_image if image_ssl.available() else score_image  # image v2 (reports/image_training.md)
+    return {"image": image, "text": lambda img: score_text(ocr(img)), "voice": voice, "video": video}
 
 
 def video_frame_only(frame, audio):
@@ -141,7 +144,11 @@ def warm_up(mode):
 
     import frame_ssl
 
-    if mode == "image" or (mode == "video" and not frame_ssl.available()):
+    import image_ssl
+
+    if mode == "image" and image_ssl.available():
+        image_ssl.head(), frame_ssl.encoder()
+    elif mode == "image" or (mode == "video" and not frame_ssl.available()):
         detector("image")
     if mode == "video" and frame_ssl.available():
         frame_ssl.head(), frame_ssl.encoder()
