@@ -12,7 +12,10 @@ def record(seconds, loopback=True):
         import soundcard as sc
 
         dev = sc.get_microphone(sc.default_speaker().name, include_loopback=True) if loopback else sc.default_microphone()
-        with dev.recorder(samplerate=SR, channels=1) as rec:
-            return rec.record(numframes=int(seconds * SR))[:, 0].astype(np.float32), SR
+        from voice import to_mono16k
+
+        with dev.recorder(samplerate=48000, channels=2) as rec:  # native rate: Windows' own 16 kHz conversion is poorer
+            x = rec.record(numframes=int(seconds * 48000)).mean(1)
+        return to_mono16k(x, 48000), SR  # same resampler as the loopback training/test recordings
     except Exception:
         return None, SR

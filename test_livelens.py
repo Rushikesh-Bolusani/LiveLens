@@ -60,8 +60,11 @@ def test_spectrogram_shows_tone_at_right_height_and_monitor_keeps_last_audio():
     assert m.last_audio[1] == sr
 
 
-def test_unvalidated_voice_never_gives_a_verdict():
+def test_unvalidated_voice_never_gives_a_verdict(monkeypatch):
     import numpy as np
+
+    import livelens
+    monkeypatch.setitem(livelens.UNVALIDATED, "voice", "No verdict: test")
     clip = (np.ones(16000, "float32") * 0.1, 16000)
     m = Monitor("voice", None, lambda r: clip, {"voice": lambda c: 0.99})
     p, text = m.step()

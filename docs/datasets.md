@@ -34,3 +34,20 @@ numbers. That is the honest picture of live use.
 | Deepfake-Eval-2024 audio | No labels exposed in the HF copy; dropped |
 | HC3 | Excluded: training data of the text detector |
 | ASVspoof 2019 LA | Training data of AASIST: sanity check only, never a test claim |
+
+## Used for training and testing (22-23 Dec 2026)
+
+Rushi asked in chat to "train, test from the internet" (22 Dec). These sets were downloaded to
+`D:\Downloads\LiveLens_app_v2\train_data` (outside the repo, not published). `DATASET_APPROVED.txt` was **not** created:
+`evaluate.py` stays gated; the new training scripts (`tools/train_voice.py`, `tools/train_video.py`) cite this instruction.
+
+| Modality | Dataset (pinned commit) | Licence | Used as | Independence unit |
+|---|---|---|---|---|
+| Voice | SpeechAntiSpoofingBenchmarks/InTheWild | Apache-2.0 | train / dev / test | speaker |
+| Voice | garystafford/deepfake-audio-detection (v4: ElevenLabs, Polly, Kokoro, Hume, Luvvoice, Speechify vs 14 YouTube videos) | CC BY 4.0 | train / dev / test | source video / TTS script |
+| Voice | Own loopback recordings of the above, played through this laptop (`tools/record_loopback.py`) | derived | train (train-split clips) and test (test-split clips) | as source |
+| Video | sshaiton/GenVideo-50k-shard @ 09c58bfe, shards 0-11 (10 generators + real) | MIT | train / dev / test, leave-one-generator-out | video |
+| Video | l8cv/GenBuster-Bench @ 68e41ab5 | MIT | `id` train/dev/test; `ood` + `wild` (Sora, Sora 2, Veo 3.1, Kling, Gen-3/4.5, Hailuo, Seedance, Wan, PixVerse, ...) **test only** | video |
+
+Not used: 34data/gen-videos-* (no licence or card), AIGVDBench (378 GB; reals 94 GB), GenVidBench (no licence on HF).
+The provenance of the real videos in GenBuster and GenVideo is not stated on their cards (likely public web video).

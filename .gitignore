@@ -9,3 +9,5 @@ reports/previews/
 reports/dataset_report.md
 reports/*_scores.csv
 DATASET_APPROVED.txt
+models/wav2vec2-xls-r-300m/
+models/clip-vit-large-patch14/

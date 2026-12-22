@@ -5,7 +5,9 @@ Each row was checked against the live Hugging Face / GitHub API and the model ca
 
 | Mode | Model | Source, commit | Licence | Trained on | Input | Labels -> P(AI) |
 |---|---|---|---|---|---|---|
-| Voice (default) | AASIST-L | github.com/clovaai/aasist @ a04c9863f63d44471dde8a6abcb3b082b07cd1d1 (weights copied into `third_party/aasist`) | MIT | ASVspoof 2019 LA train | 16 kHz mono, 64,600 samples (~4.04 s) | softmax index 0 = spoof |
+| Voice (default, v2) | wav2vec2 XLS-R 300M (frozen) + trained head `models/voice_head.pt` | HF facebook/wav2vec2-xls-r-300m @ 1a640f32ac3e39899438a2931f9924c02f080a54 | Apache-2.0 (encoder); head trained here | encoder: 436k h of public speech (self-supervised); head: In-the-Wild + garystafford + loopback recordings | 16 kHz, loudness-normalised, 4 s windows | sigmoid(head) |
+| Video frames (v2) | CLIP ViT-L/14 (frozen) + trained head `models/frame_head.pt` (UnivFD recipe) | HF openai/clip-vit-large-patch14 @ 32bd64288804d66eefd0ccbe215aa642df71cc41 | MIT (github.com/openai/CLIP; HF card has no licence field) | encoder: 400M web image-text pairs; head: GenVideo + GenBuster-id | RGB frame, CLIP preprocessing | sigmoid(head) |
+| Voice (fallback, v1) | AASIST-L | github.com/clovaai/aasist @ a04c9863f63d44471dde8a6abcb3b082b07cd1d1 (weights copied into `third_party/aasist`) | MIT | ASVspoof 2019 LA train | 16 kHz mono, 64,600 samples (~4.04 s) | softmax index 0 = spoof |
 | Voice | AASIST | same repo | MIT | ASVspoof 2019 LA train | same | same |
 | Voice (upgrade, L6) | W2V2-AASIST | HF SpeechAntiSpoofingBenchmarks/W2V2-AASIST @ c35ebb46ef941067989ae751d956479e640f6459 | MIT | Not stated on card (badges report EER 0.22% ASVspoof2019 LA, 11.22% In-the-Wild) | 16 kHz, 64,600 samples | not integrated; 1.27 GB |
 | Text | chatgpt-detector-roberta | HF Hello-SimpleAI/chatgpt-detector-roberta @ d2b342c61775d5dd0221808a79983ed3b86ffd86 | **None stated** on card (base roberta-base is MIT; HC3 data is CC BY-SA). Coursework use only. | **All of HC3**, 1 epoch, ChatGPT (Dec 2022) answers vs human answers | English text, 512 tokens max | label `ChatGPT` |

@@ -21,7 +21,7 @@ from scoring import UNCERTAIN
 
 UI = Path(__file__).parent / "ui"
 INTERVAL = 1.5  # seconds between live checks
-LISTEN = 4.0  # seconds of playing audio captured per audio/video check
+LISTEN = 6.0  # seconds captured per audio/video check: two 4 s windows averaged, which damps single-window spikes
 AUDIO_NOTE = "The voice model judges speech; music, noise and phone-quality audio can mislead it."
 LAUNCHER, PILL = (300, 52), (392, 190)  # logical (96-dpi) window sizes; audio modes add a spectrogram row
 LABEL = {"auto": "Auto", "text": "Text", "image": "Image", "video": "Video", "voice": "Audio"}
@@ -44,24 +44,22 @@ def data_url(img, fmt="JPEG", quality=90):
     return f"data:image/{fmt.lower()};base64," + base64.b64encode(buf.getvalue()).decode()
 
 
-def place(win, x, y, w, h, radius=0):
-    """Put a window at logical (96-dpi) bounds, optionally with rounded corners (radius in logical px).
+def place(win, x, y, w, h, rounded=False):
+    """Put a window at logical (96-dpi) bounds; rounded = Windows 11's own corner rounding, else square.
     The size given at creation comes out wrong on scaled displays, but resize()/move() after load are exact
-    (measured: 600x150 -> 600x150 CSS px at 150%). The corner region is native because pywebview cannot make
-    windows transparent on Windows."""
+    (measured: 600x150 -> 600x150 CSS px at 150%). A custom SetWindowRgn pill does not clip the WebView2 content
+    (measured), so the corners come from DWM, with its grey border turned off; the pages use a matching 8 px radius."""
     win.events.loaded.wait(15)  # the native window exists only after the page has loaded once
     if win.native is None:
         return
     win.resize(int(w), int(h))
     win.move(int(x), int(y))
-    if radius:
-        from ctypes import wintypes
-
-        hwnd, rc = int(win.native.Handle.ToInt64()), wintypes.RECT()
-        ctypes.windll.user32.GetWindowRect(hwnd, ctypes.byref(rc))
-        pw, ph = rc.right - rc.left, rc.bottom - rc.top
-        r = int(radius * 2 * pw / w)  # logical -> physical using the real window size
-        ctypes.windll.user32.SetWindowRgn(hwnd, ctypes.windll.gdi32.CreateRoundRectRgn(0, 0, pw + 1, ph + 1, r, r), True)
+    hwnd, dwm = int(win.native.Handle.ToInt64()), ctypes.windll.dwmapi.DwmSetWindowAttribute
+    try:  # Windows 11 only; older Windows just keeps square corners
+        dwm(hwnd, 33, ctypes.byref(ctypes.c_int(2 if rounded else 1)), 4)  # DWMWA_WINDOW_CORNER_PREFERENCE: ROUND / DONOTROUND
+        dwm(hwnd, 34, ctypes.byref(ctypes.c_uint(0xFFFFFFFE)), 4)  # DWMWA_BORDER_COLOR: none
+    except OSError:
+        pass
 
 
 class Api:
@@ -182,7 +180,7 @@ class Api:
         size = (PILL[0], PILL[1] + (64 if mode in ("voice", "video") else 0))
         logical = region and {k: v / self._k for k, v in region.items()}
         x, y = pill_place(logical, self._screen, size)
-        place(self._pill, self._mon["left"] / self._k + x, self._mon["top"] / self._k + y, *size, radius=20)
+        place(self._pill, self._mon["left"] / self._k + x, self._mon["top"] / self._k + y, *size, rounded=True)
         self._pill.evaluate_js(f"setup({json.dumps(f'{live_verb(mode)} · {LABEL[mode]}')}, {json.dumps(list(UNCERTAIN))})")
         self._pill.show()
         self._stop = stop = threading.Event()
@@ -229,7 +227,7 @@ class Api:
 def main():
     api = Api()
     sw, sh = api._screen
-    common = dict(js_api=api, frameless=True, on_top=True, background_color="#0E0E11")
+    common = dict(js_api=api, frameless=True, on_top=True, background_color="#0E0E11", min_size=(40, 40))  # default min is 200x100: it made the 52-px launcher a tall box
     api._launcher = webview.create_window("LiveLens", str(UI / "launcher.html"), width=LAUNCHER[0], height=LAUNCHER[1],
                                           x=(sw - LAUNCHER[0]) // 2, y=sh - LAUNCHER[1] - 72, **common)
     api._pill = webview.create_window("LiveLens live", str(UI / "pill.html"), width=PILL[0], height=PILL[1], hidden=True,
@@ -239,7 +237,7 @@ def main():
 
     def started():
         lw, lh = LAUNCHER
-        place(api._launcher, (sw - lw) // 2, sh - lh - 110, lw, lh, radius=lh / 2)  # clear of the taskbar
+        place(api._launcher, (sw - lw) // 2, sh - lh - 110, lw, lh, rounded=True)  # clear of the taskbar
         if not register_hotkey(lambda: threading.Thread(target=api.open_circle, daemon=True).start()):
             api._launcher.evaluate_js("nokey()")  # another program owns Ctrl+Alt+L: the launcher still works
 

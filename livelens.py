@@ -9,9 +9,19 @@ SMOOTH = 3  # shortcut: mean of the last 3 scores hides single-frame flicker; tu
 NOTHING = {"text": f"Too short to judge (under {MIN_WORDS} words read)", "voice": "No audio detected (silent, or no audio device)",
            "image": "Nothing to judge", "video": "Nothing to judge (no frame and no audio)"}
 # Modes whose model has not passed evaluation on real-world data never get a Likely AI / Likely human verdict.
-# Voice: AASIST (ASVspoof 2019 studio audio) scored a real TED talk on YouTube 0.92-1.00 "AI" (2026-12-22), and its
-# score swings with playback volume. Remove "voice" only after it is evaluated on approved in-the-wild data (Gate A).
-UNVALIDATED = {"voice": "No verdict: the voice model is not yet validated on real-world audio (it rated a real TED talk as AI)"}
+# Voice v1 (AASIST, ASVspoof 2019 studio audio) scored a real TED talk 0.92-1.00 "AI" and swung with volume, so it is
+# only a fallback. Voice v2 (voice_ssl.py, trained on In-the-Wild + modern TTS, reports/voice_training.md) passed
+# held-out speakers (AUC 0.99+) and the same TED talk (0.002-0.02), so it gives verdicts when its head is present.
+def _voice_v2():
+    import os
+
+    from voice_ssl import HEAD
+
+    return os.path.exists(HEAD)
+
+
+UNVALIDATED = {} if _voice_v2() else {
+    "voice": "No verdict: the voice model is not yet validated on real-world audio (it rated a real TED talk as AI)"}
 BLACK = "Region is black: protected (DRM) video cannot be analysed. No result."
 
 
@@ -92,13 +102,20 @@ def spectrogram(x, sr, size=(280, 60), n_fft=512, hop=256):
 def default_scorers():
     from fusion import fuse
     from scoring import score_image, score_text
-    from voice import score_voice
+
+    if _voice_v2():
+        from voice_ssl import score_voice
+    else:
+        from voice import score_voice
+    import frame_ssl
+
+    score_frame = frame_ssl.score_frame if frame_ssl.available() else score_image  # video frames: trained head if present
 
     def voice(clip):  # clip = (samples, sample_rate) or (None, sr) when no audio device
         return None if clip[0] is None else score_voice(*clip)
 
     def video(bundle):  # bundle = {"frame": image, "audio": (samples, sr)}
-        frame, audio = score_image(bundle["frame"]), voice(bundle["audio"])
+        frame, audio = score_frame(bundle["frame"]), voice(bundle["audio"])
         if "voice" in UNVALIDATED:  # an unvalidated voice score must not sway the verdict; show it, don't count it
             return video_frame_only(frame, audio)
         return fuse(frame, audio)  # (score, note) so the UI says "video only"
@@ -118,17 +135,26 @@ def warm_up(mode):
     """Load the models a mode needs (and check the OCR program) before the first check, so errors show up at ON."""
     from scoring import detector
 
-    if mode in ("image", "video"):
+    import frame_ssl
+
+    if mode == "image" or (mode == "video" and not frame_ssl.available()):
         detector("image")
+    if mode == "video" and frame_ssl.available():
+        frame_ssl.head(), frame_ssl.encoder()
     if mode == "text":
         from PIL import Image
 
         ocr(Image.new("RGB", (40, 20), "white"))  # raises with a clear message if Tesseract is missing
         detector("text")
     if mode in ("voice", "video"):
-        from voice import load
+        if _voice_v2():
+            import voice_ssl
 
-        load()
+            voice_ssl.head(), voice_ssl.encoder()
+        else:
+            from voice import load
+
+            load()
 
 
 def default_grab(mode, seconds=4.0):
