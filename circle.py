@@ -5,10 +5,14 @@ import threading
 
 from scoring import MIN_WORDS
 
-LIMITS = ("Estimates from pretrained models, not proof: never use them to accuse a person. Accuracy drops on "
-          "screen-captured, compressed, edited or newer-generator content. Text detectors can wrongly flag human "
-          "writing, especially short text and non-native English. Only the circled area and the playing audio are read, "
-          "locally; nothing is stored. Protected video may appear black and cannot be analysed.")
+LIMITS = ("Scores are estimates, not proof: never use them to accuse anyone.\n"
+          "Text: words read off the screen (OCR), then a text detector. Image: an image detector. "
+          "Audio: a speech detector trained on real public speeches and modern voice generators, with volume levelled. "
+          "Video: frames scored by a detector trained on AI video generators, plus the audio.\n"
+          "Easily fooled by music or noise, heavy compression, newer generators, screenshots of screenshots, "
+          "short text and non-English text.\n"
+          "Only the circled area and the playing audio are read, on this PC; nothing is uploaded or saved. "
+          "Protected video may show black and can't be checked.")
 MODES = ["auto", "text", "image", "video", "voice"]  # chip order in the sheet; "voice" is labelled Audio
 
 

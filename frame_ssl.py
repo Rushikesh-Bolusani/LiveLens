@@ -82,6 +82,7 @@ def available():
 
 
 def score_frame(img):
-    """P(AI) for one video frame (PIL image)."""
+    """P(AI) for one video frame (PIL image): mean over the two views the head was trained on (as captured, and
+    screen-compressed). Single views of real stage footage swung 0.2-0.95, the mean is steadier."""
     with torch.no_grad():
-        return float(torch.sigmoid(head()(embed([img])))[0])
+        return float(torch.sigmoid(head()(embed([img, screen_like(img, 480, 75)]))).mean())

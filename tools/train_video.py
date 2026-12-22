@@ -42,6 +42,20 @@ def frames(path, n=FRAMES):
     return out
 
 
+def early_frames(path, n=FRAMES, step=15):
+    """n frames from the first ~2 s, read sequentially: far cheaper than seeking in long high-resolution videos."""
+    cap, out, i = cv2.VideoCapture(path), [], 0
+    while len(out) < n:
+        ok, f = cap.read()
+        if not ok:
+            break
+        if i % step == 0:
+            out.append(Image.fromarray(cv2.cvtColor(f, cv2.COLOR_BGR2RGB)))
+        i += 1
+    cap.release()
+    return out
+
+
 def videos():
     for shard in sorted(glob.glob(os.path.join(ROOT, "genvideo", "dataset_shard_*.tar"))):
         with tarfile.open(shard) as tar:
@@ -136,7 +150,7 @@ def extract_genbuster():
         k = next((j for j, q in enumerate(parts) if q in ("real", "fake")), None)
         if k is None or k == 0:
             continue
-        fr = frames(p)
+        fr = early_frames(p)
         if not fr:
             continue
         gen = "real" if parts[k] == "real" else (parts[k + 1] if k + 2 < len(parts) else "unknown")
@@ -169,7 +183,8 @@ def main_train():
     out = ["# Video-frame detector training report", "",
            f"Frozen CLIP ViT-L/14 ({F.REVISION[:8]}) + trained head (`frame_ssl.py`). {FRAMES} frames per video, each also as a "
            "'screen-captured' copy (downscaled to 360-720 px, JPEG q50-90). Video score = mean of its frame scores; the app "
-           "scores one frame per check, so frame-level rows are the app's number. Splits are video-disjoint. "
+           "scores one frame per check, so frame-level rows are the app's number. GenBuster frames come from the first ~2 s "
+           "(sequential read, for speed). Splits are video-disjoint. "
            "GenBuster-Bench 'ood' + 'wild' (modern generators) are test-only. Threshold 0.5 for FPR/FNR.", "",
            "Videos per generator: " + ", ".join(f"{g} {len(set(vid[gen == g]))}" for g in sorted(set(gen))), "",
            "| Model | Test set | n | AUC | EER | FPR (real called AI) | FNR (AI missed) |", "|---|---|---|---|---|---|---|"]

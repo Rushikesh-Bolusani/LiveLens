@@ -1,0 +1,50 @@
+import cv2
+import numpy as np
+import pytest
+from PIL import Image
+
+import frame_ssl
+from tools import train_video as tv
+
+
+def test_import_does_not_load_clip():
+    assert frame_ssl._enc is None
+
+
+def test_per_video_mean_and_labels():
+    vid = np.array(["a", "a", "b", "b", "b", "c"])
+    s = np.array([0.2, 0.4, 0.9, 0.7, 0.8, 0.1])
+    y = np.array([0, 0, 1, 1, 1, 0])
+    mask = np.array([True, True, True, True, True, False])
+    lab, score = tv.per_video(mask, s, vid, y)
+    assert lab.tolist() == [0, 1]  # sorted keys a, b; c masked out
+    np.testing.assert_allclose(score, [0.3, 0.8])
+
+
+@pytest.fixture
+def mp4(tmp_path):
+    p = str(tmp_path / "clip.mp4")
+    w = cv2.VideoWriter(p, cv2.VideoWriter_fourcc(*"mp4v"), 20, (64, 48))
+    if not w.isOpened():
+        pytest.skip("cv2 cannot write mp4v here")
+    for i in range(40):
+        w.write(np.full((48, 64, 3), i * 6, np.uint8))
+    w.release()
+    return p
+
+
+def _check(imgs, n):
+    assert len(imgs) == n
+    assert all(isinstance(im, Image.Image) and im.mode == "RGB" and im.size == (64, 48) for im in imgs)
+
+
+def test_frames(mp4):
+    _check(tv.frames(mp4), tv.FRAMES)
+    _check(tv.frames(mp4, n=8), 8)
+
+
+def test_early_frames(mp4):
+    _check(tv.early_frames(mp4, step=10), tv.FRAMES)  # frames 0, 10, 20, 30
+    _check(tv.early_frames(mp4), 3)  # step 15 on a 40-frame clip: 0, 15, 30, then the video ends
+    first = np.asarray(tv.early_frames(mp4, n=1)[0])
+    assert first.mean() < 10  # frame 0 is the darkest: read in order from the start
