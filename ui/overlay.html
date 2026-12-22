@@ -66,6 +66,24 @@
   .busy .busy-only, .done .done-only { display: flex; }
   .skel-wrap { width: 100%; gap: 8px; flex-direction: column; }
   svg { flex: none; }
+  /* audio: entry button in the hint, listening rings, what-it-heard strip */
+  #hint .btn { height: 32px; padding: 0 14px; font-size: 13px; margin-left: 6px; }
+  .mic { position: relative; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; flex: none;
+    background: linear-gradient(var(--raised), var(--raised)) padding-box, var(--grad) border-box; border: 1.5px solid transparent; }
+  .mic::before, .mic::after { content: ""; position: absolute; inset: -2px; border-radius: 50%; border: 1.5px solid var(--c2);
+    opacity: 0; animation: ripple 2s var(--ease) infinite; }
+  .mic::after { animation-delay: 1s; border-color: var(--c3); }
+  @keyframes ripple { 0% { transform: scale(1); opacity: .7; } 100% { transform: scale(2.1); opacity: 0; } }
+  .mic-wrap, .listening .orb-wrap { display: none; }
+  .listening .mic-wrap { display: flex; }
+  #count { font: 500 12px/16px var(--font); color: var(--ink-3); font-variant-numeric: tabular-nums; }
+  #meter.timed > i { transition: width var(--listen, 4s) linear; background: var(--grad); }
+  #heard { display: none; margin-top: 14px; }
+  #heard.on { display: block; animation: enter var(--t-enter) var(--ease-in) both; }
+  .spec { position: relative; border-radius: 12px; overflow: hidden; border: 1px solid var(--hairline); }
+  .spec img { display: block; width: 100%; height: 64px; object-fit: fill; filter: contrast(1.15); }
+  .spec::after { content: ""; position: absolute; inset: 0; background: var(--grad); mix-blend-mode: multiply; }  /* tints sound, keeps silence black */
+  #heard .label { margin-top: 6px; }
 </style>
 </head>
 <body>
@@ -81,7 +99,10 @@
 <button class="btn btn-icon glass" id="close" title="Close (Esc)" aria-label="Close">
   <svg width="16" height="16" viewBox="0 0 16 16"><path d="M3 3l10 10M13 3L3 13" stroke="#ECECF1" stroke-width="1.8" stroke-linecap="round"/></svg>
 </button>
-<div id="hint" class="glass"><span class="orb"></span>Circle, scribble or tap anything to check if it's AI <kbd>Esc</kbd></div>
+<div id="hint" class="glass"><span class="orb"></span><span id="hint-text">Circle, scribble or tap anything to check if it's AI</span>
+  <button class="btn" id="hear" title="Check the audio that is playing, no circle needed">
+    <svg width="14" height="14" viewBox="0 0 14 14"><rect x="1" y="5" width="2" height="4" rx="1" fill="#ECECF1"/><rect x="4.5" y="2.5" width="2" height="9" rx="1" fill="#ECECF1"/><rect x="8" y="4" width="2" height="6" rx="1" fill="#ECECF1"/><rect x="11.5" y="5.5" width="2" height="3" rx="1" fill="#ECECF1"/></svg>
+    Check what's playing</button> <kbd>Esc</kbd></div>
 
 <section id="sheet" class="glass" aria-live="polite">
   <div class="handle"></div>
@@ -94,7 +115,10 @@
   </div>
 
   <div class="status" id="status">
-    <div class="row busy-only"><span class="orb"></span><span id="stage-text">Checking…</span></div>
+    <div class="row busy-only">
+      <span class="row orb-wrap"><span class="orb"></span></span>
+      <span class="row mic-wrap"><span class="mic"><svg width="16" height="16" viewBox="0 0 16 16"><rect x="5.5" y="1.5" width="5" height="8.5" rx="2.5" fill="#ECECF1"/><path d="M3.5 7.5a4.5 4.5 0 0 0 9 0M8 12v2.5" stroke="#ECECF1" stroke-width="1.4" fill="none" stroke-linecap="round"/></svg></span></span>
+      <div class="stack"><span id="stage-text">Checking…</span><span id="count"></span></div></div>
     <div class="row done-only" style="align-items:flex-end;gap:20px">
       <div class="score grad-text" id="score">0<small>%</small></div>
       <div class="stack" style="padding-bottom:8px">
@@ -104,6 +128,7 @@
     </div>
   </div>
   <div class="meter" id="meter"><i></i></div>
+  <div id="heard"><div class="spec"><img alt="Spectrogram of the captured audio"></div><div class="label" id="heard-label">What it heard · last 4 s</div></div>
   <div class="body" id="detail"></div>
   <div id="about"><p class="body" id="limits"></p></div>
 
@@ -133,8 +158,18 @@ function start(shotUrl, limits) {
   $("#sel").style.display = $("#brk").style.display = "none"; $("#sel").className = "";
   $("#dim").style.opacity = 1; $("#sheet").classList.remove("up"); $("#hint").classList.remove("gone");
   $("#glow").classList.remove("off", "thinking"); clearInk(); chips();
+  $("#hint-text").textContent = "Circle, scribble or tap anything to check if it's AI";
 }
-function stage(text) { $("#stage-text").textContent = text; }
+function stage(text) { $("#stage-text").textContent = text; $("#count").textContent = ""; }
+let countTimer = null;
+function listen(sec, text) {  // called by Python right before recording starts: real 4 s capture, shown as a timed fill
+  stage(text); $("#status").classList.add("listening");
+  const m = $("#meter"), i = $("#meter i"); m.classList.remove("busy"); m.classList.add("timed");
+  m.style.setProperty("--listen", sec + "s"); i.style.width = "0"; void i.offsetWidth; i.style.width = "100%";
+  const t0 = Date.now(); clearInterval(countTimer);
+  countTimer = setInterval(() => { const left = Math.max(0, sec - (Date.now() - t0) / 1000);
+    $("#count").textContent = left > 0 ? `${left.toFixed(1)} s left` : "Scoring…"; if (!left) clearInterval(countTimer); }, 100);
+}
 
 // ---- drawing the glowing stroke
 function clearInk() { ink.width = innerWidth * dpr(); ink.height = innerHeight * dpr(); ctx.scale(dpr(), dpr()); ink.style.opacity = 1; }
@@ -162,7 +197,7 @@ addEventListener("pointerup", async e => {
   const pts = points.map(([x, y]) => [x, y + shift]);  // page coordinates of the frozen screen
   ink.style.opacity = 0;
   const b = await api().select(pts, dpr());
-  if (!b) { $("#hint").innerHTML = '<span class="orb"></span>Draw a bigger circle around what you want to check'; $("#hint").classList.remove("gone"); return; }
+  if (!b) { $("#hint-text").textContent = "Draw a bigger circle around what you want to check"; $("#hint").classList.remove("gone"); return; }
   showBox(b); openSheet(); check();
 });
 
@@ -193,7 +228,8 @@ document.querySelectorAll(".chip").forEach(c => c.onclick = () => {
 function busy(on, keepMeter) {
   $("#status").className = "status " + (on ? "busy" : "done"); if (!keepMeter) $("#meter").classList.toggle("busy", on);
   $("#sel").classList.toggle("scan", on && !!box); $("#glow").classList.toggle("thinking", on);
-  if (on && !keepMeter) { $("#meter i").style.width = ""; $("#detail").textContent = ""; }
+  if (on && !keepMeter) { $("#meter i").style.width = ""; $("#detail").textContent = ""; $("#heard").classList.remove("on"); }
+  if (!on) { clearInterval(countTimer); $("#meter").classList.remove("timed"); }
 }
 async function check() {
   const my = ++token; chips(); busy(true); stage(mode === "voice" ? "Listening to what's playing…" : "Checking…");
@@ -206,6 +242,7 @@ function show(r) {
   $("#verdict").style.color = col; $("#vword").textContent = r.verdict || "Can't judge this";
   $("#meter i").style.width = p == null ? "0" : Math.max(2, p * 100) + "%";
   $("#meter i").style.background = p == null ? "" : `linear-gradient(90deg, var(--c1), ${col})`;
+  if (r.spec) { $("#heard img").src = r.spec; $("#heard").classList.add("on"); }
   $("#detail").textContent = r.detail; countUp(p == null ? null : Math.round(p * 100));
   if (r.used && mode === "auto") $("#heat").style.display = ["text", "voice"].includes(r.used) ? "none" : "";
 }
@@ -228,6 +265,7 @@ $("#heat").onclick = async () => {
   $("#status").className = "status done";
 };
 $("#watch").onclick = () => api().watch(mode);
+$("#hear").onclick = () => { mode = "voice"; $("#hint").classList.add("gone"); $("#dim").style.opacity = 1; openSheet(); check(); };
 $("#why").onclick = () => { const a = $("#about"); a.classList.toggle("open"); $("#why-label").textContent = a.classList.contains("open") ? "Hide" : "Why?"; };
 $("#close").onclick = () => api().close();
 addEventListener("keydown", e => { if (e.key === "Escape") api().close(); });

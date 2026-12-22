@@ -50,7 +50,9 @@ def test_data_url_and_pages_exist():
     for page in ("overlay.html", "pill.html", "launcher.html", "tokens.css"):
         assert (UI / page).exists()
     assert "estimate, not proof" in (UI / "pill.html").read_text(encoding="utf-8").lower()
-    assert "not proof" in (UI / "overlay.html").read_text(encoding="utf-8")
+    overlay = (UI / "overlay.html").read_text(encoding="utf-8")
+    assert "not proof" in overlay
+    assert 'id="hear"' in overlay and "function listen(" in overlay and 'id="heard"' in overlay  # audio needs no circle
 
 
 def test_live_pill_avoids_the_watched_region():

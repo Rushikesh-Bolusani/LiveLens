@@ -21,6 +21,8 @@ from scoring import UNCERTAIN
 
 UI = Path(__file__).parent / "ui"
 INTERVAL = 1.5  # seconds between live checks
+LISTEN = 4.0  # seconds of playing audio captured per audio/video check
+AUDIO_NOTE = "The voice model judges speech; music, noise and phone-quality audio can mislead it."
 LAUNCHER, PILL = (300, 52), (392, 190)  # logical (96-dpi) window sizes; audio modes add a spectrogram row
 LABEL = {"auto": "Auto", "text": "Text", "image": "Image", "video": "Video", "voice": "Audio"}
 
@@ -130,14 +132,24 @@ class Api:
                 self._stage("Reading the selection…")
                 m = auto_mode(ocr(crop))
             scorers = self._ready(m, self._stage)
-            self._stage({"voice": "Listening to what's playing (4 s)…", "video": "Watching and listening (4 s)…",
-                         "text": "Reading the text and scoring it…"}.get(m, "Looking for generator traces…"))
             from audio_capture import record
 
-            grab = {"image": lambda r: crop, "text": lambda r: crop, "voice": lambda r: record(4.0),
-                    "video": lambda r: {"frame": crop, "audio": record(4.0)}}[m]
-            p, text = Monitor(m, None, grab, scorers).step()
-            return parse_result(p, text, m if mode == "auto" else None)
+            def hear():
+                words = "Listening to what's playing" if m == "voice" else "Listening to the video's sound"
+                self._ov.evaluate_js(f"listen({LISTEN}, {json.dumps(words)})")
+                return record(LISTEN)
+
+            if m in ("text", "image"):
+                self._stage("Reading the text and scoring it…" if m == "text" else "Looking for generator traces…")
+            grab = {"image": lambda r: crop, "text": lambda r: crop, "voice": lambda r: hear(),
+                    "video": lambda r: {"frame": crop, "audio": hear()}}[m]
+            mon = Monitor(m, None, grab, scorers)
+            r = parse_result(*mon.step(), used=m if mode == "auto" else None)
+            if mon.last_audio is not None and mon.last_audio[0] is not None:
+                r["spec"] = data_url(spectrogram(*mon.last_audio, size=(1280, 128)), "PNG")
+            if m in ("voice", "video") and r["p"] is not None:
+                r["detail"] = " ".join(s for s in (r["detail"], AUDIO_NOTE) if s)
+            return r
         except Exception as e:  # missing model, no OCR program, no audio device
             return parse_result(None, f"Cannot check: {e}")
 

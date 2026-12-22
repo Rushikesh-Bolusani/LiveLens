@@ -23,7 +23,9 @@
   .verdict .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; box-shadow: 0 0 10px currentColor; }
   #sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 250px; }
   svg#spark { display: block; width: 100%; height: 44px; margin-top: 10px; border-radius: 10px; background: var(--raised); }
-  #spec { display: none; width: 100%; height: 52px; margin-top: 8px; border-radius: 10px; object-fit: cover; }
+  .spec { display: none; position: relative; margin-top: 8px; border-radius: 10px; overflow: hidden; }
+  .spec img { display: block; width: 100%; height: 52px; object-fit: fill; filter: contrast(1.15); }
+  .spec::after { content: ""; position: absolute; inset: 0; background: var(--grad); mix-blend-mode: multiply; }
   .foot { margin-top: 8px; }
 </style>
 </head>
@@ -44,6 +46,7 @@
       <div class="label" id="sub">First start can take a minute</div>
     </div>
   </div>
+  <div class="spec" id="specbox"><img id="spec" alt="Live spectrogram"></div>
   <svg id="spark" viewBox="0 0 300 44" preserveAspectRatio="none">
     <defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="300" y2="0"><stop offset="0" stop-color="#4F8CFF"/><stop offset=".4" stop-color="#8B6CFF"/>
       <stop offset=".75" stop-color="#E25AA8"/><stop offset="1" stop-color="#FF9A4D"/></linearGradient>
@@ -51,7 +54,6 @@
     <rect id="band" x="0" width="300" fill="rgba(255,255,255,.05)"/>
     <path id="area" fill="url(#fill)"/><path id="line" fill="none" stroke="url(#g)" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
   </svg>
-  <img id="spec" alt="Live spectrogram">
   <div class="row foot"><span class="label">AI likelihood over time</span><span class="spacer"></span><span class="label">estimate, not proof</span></div>
 </div>
 <script>
@@ -63,14 +65,14 @@ function setup(label, band) {  // band = [low, high] uncertain zone
   $("#band").setAttribute("y", 44 * (1 - band[1])); $("#band").setAttribute("height", 44 * (band[1] - band[0]));
   $("#stop").innerHTML = '<svg width="12" height="12" viewBox="0 0 12 12"><rect x="1" y="1" width="10" height="10" rx="2.5" fill="#FF6B6B"/></svg>';
   $("#stop").title = "Stop"; draw([]); $("#score").textContent = "–"; $("#vword").textContent = "Loading models…";
-  $("#sub").textContent = "First start can take a minute"; $("#spec").style.display = "none"; $("#verdict").style.color = "";
+  $("#sub").textContent = "First start can take a minute"; $("#specbox").style.display = "none"; $("#verdict").style.color = "";
 }
 function update(r) {  // r: {p, verdict, detail, series, spec}
   if (r.p != null) $("#score").innerHTML = Math.round(r.p * 100) + "<small>%</small>"; else $("#score").textContent = "–";
   $("#verdict").style.color = VERDICT[r.verdict] || ""; $("#vword").textContent = r.verdict || r.title || "Nothing to judge";
   $("#sub").textContent = r.detail || ""; $("#sub").title = r.detail || "";
   draw(r.series || []);
-  if (r.spec) { $("#spec").src = r.spec; $("#spec").style.display = "block"; }
+  if (r.spec) { $("#spec").src = r.spec; $("#specbox").style.display = "block"; }
 }
 function draw(s) {
   if (s.length < 2) { $("#line").setAttribute("d", ""); $("#area").setAttribute("d", ""); return; }
