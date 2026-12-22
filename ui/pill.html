@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>LiveLens live</title>
+<link rel="stylesheet" href="tokens.css">
+<style>
+  html, body { height: 100%; overflow: hidden; background: var(--surface); }
+  .card { position: absolute; inset: 0; border-radius: 0; padding: 16px 18px 12px; border: 0;
+    background: radial-gradient(120% 90% at 0% 0%, rgba(79, 140, 255, .10), transparent 60%), var(--surface); }
+  .row { display: flex; align-items: center; gap: 10px; }
+  .live { width: 8px; height: 8px; border-radius: 50%; background: var(--c3); box-shadow: 0 0 0 0 rgba(226, 90, 168, .6); animation: ping 1.6s var(--ease) infinite; }
+  .stopped .live { animation: none; background: var(--ink-3); }
+  @keyframes ping { 70% { box-shadow: 0 0 0 8px rgba(226, 90, 168, 0); } 100% { box-shadow: 0 0 0 0 rgba(226, 90, 168, 0); } }
+  .spacer { flex: 1; }
+  .btn-icon { width: 32px; height: 32px; }
+  #stop { background: rgba(255, 107, 107, .16); border-color: rgba(255, 107, 107, .35); }
+  #stop:hover { background: rgba(255, 107, 107, .28); }
+  .main { margin-top: 10px; align-items: center; gap: 14px; }
+  .score { font: 600 34px/38px var(--font-display); letter-spacing: -.02em; font-variant-numeric: tabular-nums; min-width: 78px; }
+  .score small { font-size: 15px; }
+  .verdict { font: 600 15px/20px var(--font-display); display: flex; align-items: center; gap: 6px; }
+  .verdict .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; box-shadow: 0 0 10px currentColor; }
+  #sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 250px; }
+  svg#spark { display: block; width: 100%; height: 44px; margin-top: 10px; border-radius: 10px; background: var(--raised); }
+  #spec { display: none; width: 100%; height: 52px; margin-top: 8px; border-radius: 10px; object-fit: cover; }
+  .foot { margin-top: 8px; }
+</style>
+</head>
+<body>
+<div class="card" id="card">
+  <div class="row">
+    <span class="live"></span><span class="label" id="what">Starting…</span>
+    <span class="spacer"></span>
+    <button class="btn btn-icon" id="again" title="Circle something else" aria-label="Circle something else">
+      <svg width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.6" stroke="#ECECF1" stroke-width="1.6" fill="none" stroke-dasharray="26 6" stroke-linecap="round"/></svg></button>
+    <button class="btn btn-icon" id="stop" title="Stop" aria-label="Stop">
+      <svg width="12" height="12" viewBox="0 0 12 12"><rect x="1" y="1" width="10" height="10" rx="2.5" fill="#FF6B6B"/></svg></button>
+  </div>
+  <div class="row main">
+    <div class="score grad-text" id="score">–</div>
+    <div style="padding-bottom:4px">
+      <div class="verdict" id="verdict"><span class="dot"></span><span id="vword">Loading models…</span></div>
+      <div class="label" id="sub">First start can take a minute</div>
+    </div>
+  </div>
+  <svg id="spark" viewBox="0 0 300 44" preserveAspectRatio="none">
+    <defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="300" y2="0"><stop offset="0" stop-color="#4F8CFF"/><stop offset=".4" stop-color="#8B6CFF"/>
+      <stop offset=".75" stop-color="#E25AA8"/><stop offset="1" stop-color="#FF9A4D"/></linearGradient>
+      <linearGradient id="fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8B6CFF" stop-opacity=".35"/><stop offset="1" stop-color="#8B6CFF" stop-opacity="0"/></linearGradient></defs>
+    <rect id="band" x="0" width="300" fill="rgba(255,255,255,.05)"/>
+    <path id="area" fill="url(#fill)"/><path id="line" fill="none" stroke="url(#g)" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
+  </svg>
+  <img id="spec" alt="Live spectrogram">
+  <div class="row foot"><span class="label">AI likelihood over time</span><span class="spacer"></span><span class="label">estimate, not proof</span></div>
+</div>
+<script>
+const $ = s => document.querySelector(s), api = () => window.pywebview.api;
+const VERDICT = { "Likely AI": "var(--danger)", "Uncertain": "var(--warn)", "Likely human": "var(--ok)" };
+let stopped = false;
+function setup(label, band) {  // band = [low, high] uncertain zone
+  $("#what").textContent = label; stopped = false; $("#card").classList.remove("stopped");
+  $("#band").setAttribute("y", 44 * (1 - band[1])); $("#band").setAttribute("height", 44 * (band[1] - band[0]));
+  $("#stop").innerHTML = '<svg width="12" height="12" viewBox="0 0 12 12"><rect x="1" y="1" width="10" height="10" rx="2.5" fill="#FF6B6B"/></svg>';
+  $("#stop").title = "Stop"; draw([]); $("#score").textContent = "–"; $("#vword").textContent = "Loading models…";
+  $("#sub").textContent = "First start can take a minute"; $("#spec").style.display = "none"; $("#verdict").style.color = "";
+}
+function update(r) {  // r: {p, verdict, detail, series, spec}
+  if (r.p != null) $("#score").innerHTML = Math.round(r.p * 100) + "<small>%</small>"; else $("#score").textContent = "–";
+  $("#verdict").style.color = VERDICT[r.verdict] || ""; $("#vword").textContent = r.verdict || r.title || "Nothing to judge";
+  $("#sub").textContent = r.detail || ""; $("#sub").title = r.detail || "";
+  draw(r.series || []);
+  if (r.spec) { $("#spec").src = r.spec; $("#spec").style.display = "block"; }
+}
+function draw(s) {
+  if (s.length < 2) { $("#line").setAttribute("d", ""); $("#area").setAttribute("d", ""); return; }
+  const pts = s.map((v, i) => [i * 300 / (s.length - 1), 40 - v * 36]);  // 4px headroom so the line never hides at the edge
+  const d = "M" + pts.map(p => p.map(n => n.toFixed(1)).join(",")).join("L");
+  $("#line").setAttribute("d", d); $("#area").setAttribute("d", d + "L300,44L0,44Z");
+}
+function halted(summary) {
+  stopped = true; $("#card").classList.add("stopped"); $("#what").textContent = "Stopped";
+  $("#sub").textContent = summary; $("#sub").title = summary; $("#stop").title = "Close";
+  $("#stop").innerHTML = '<svg width="12" height="12" viewBox="0 0 12 12"><path d="M2 2l8 8M10 2l-8 8" stroke="#ECECF1" stroke-width="1.8" stroke-linecap="round"/></svg>';
+}
+$("#stop").onclick = () => stopped ? api().close_live() : api().stop_live();
+$("#again").onclick = () => api().open_circle();
+</script>
+</body>
+</html>

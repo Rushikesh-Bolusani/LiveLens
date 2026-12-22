@@ -1,7 +1,11 @@
-import numpy as np
-from PIL import Image
+import re
+from pathlib import Path
+
 import circle as C
-from app import pill_place
+from app import data_url, pill_place
+from PIL import Image
+
+UI = Path(__file__).parent / "ui"
 
 
 def test_stroke_box():
@@ -18,27 +22,35 @@ def test_tap_box_stays_on_screen():
     assert (l, t) == (0, 0) and r <= 200 and b <= 150
 
 
-def test_compose_dims_outside_and_keeps_selection_bright():
-    shot = Image.new("RGB", (200, 100), (200, 200, 200))
-    out = np.asarray(C.compose(shot, (50, 20, 150, 80), dim=0.5, radius=10))
-    assert out[50, 100, 0] == 200 and out[5, 5, 0] == 100  # inside bright, outside dimmed
-    assert out[20, 50, 0] == 100  # rounded corner: the very corner pixel stays dimmed
-    heat = Image.new("RGB", (10, 10), (255, 0, 0))
-    assert tuple(np.asarray(C.compose(shot, (50, 20, 150, 80), inner=heat))[50, 100]) == (255, 0, 0)
+def test_select_box_tap_vs_circle():
+    assert C.select_box([(500, 400), (503, 402)], (1920, 1080)) == C.tap_box(500, 400, (1920, 1080))
+    assert C.select_box([(100, 100), (300, 100), (300, 300), (100, 300)], (1920, 1080)) == (88, 88, 312, 312)
+    assert C.select_box([(100, 100), (100, 120)], (1920, 1080)) is None  # a short line circles nothing
 
 
-def test_edge_glow_tints_edges_only():
-    img = Image.new("RGB", (300, 200), (0, 0, 0))
-    a = np.asarray(C.edge_glow(img, width=10))
-    assert a[0, 150].sum() > 200 and a[199, 150].sum() > 200 and a[100, 0].sum() > 200  # edges glow
-    assert a[100, 150].sum() == 0  # centre untouched
-
-
-def test_auto_mode_and_sheet_shift():
+def test_auto_mode_and_chip_order():
     assert C.auto_mode("word " * 60) == "text" and C.auto_mode("Sale 50% off") == "image"
-    assert C.sheet_shift((0, 100, 50, 300), 1000) == 0  # selection is above the sheet
-    assert C.sheet_shift((0, 700, 50, 950), 1000, sheet_h=250) == 950 + 24 - 750  # scroll up so it stays visible
-    assert C.sheet_shift(None, 1000) == 0
+    assert C.MODES == ["auto", "text", "image", "video", "voice"]
+    chips = re.findall(r'class="chip" data-m="(\w+)">(\w+)<', (UI / "overlay.html").read_text(encoding="utf-8"))
+    assert chips == [("auto", "Auto"), ("text", "Text"), ("image", "Image"), ("video", "Video"), ("voice", "Audio")]
+
+
+def test_parse_result():
+    r = C.parse_result(0.873, "Likely AI, video only (no audio)", used="video")
+    assert r == {"p": 0.873, "verdict": "Likely AI", "title": "Likely AI",
+                 "detail": "Checked as video. Video only (no audio).", "used": "video"}
+    assert C.parse_result(0.1, "Likely human")["detail"] == ""
+    blank = C.parse_result(None, "Screen looks black (protected video?)")
+    assert blank["p"] is None and blank["verdict"] is None and "black" in blank["detail"]
+
+
+def test_data_url_and_pages_exist():
+    url = data_url(Image.new("RGB", (4, 4), (255, 0, 0)))
+    assert url.startswith("data:image/jpeg;base64,") and len(url) > 40
+    for page in ("overlay.html", "pill.html", "launcher.html", "tokens.css"):
+        assert (UI / page).exists()
+    assert "estimate, not proof" in (UI / "pill.html").read_text(encoding="utf-8").lower()
+    assert "not proof" in (UI / "overlay.html").read_text(encoding="utf-8")
 
 
 def test_live_pill_avoids_the_watched_region():
@@ -47,13 +59,3 @@ def test_live_pill_avoids_the_watched_region():
     assert (x, y) == (740, 1080 - 132 - 90)
     covered = {"left": 600, "top": 700, "width": 700, "height": 300}  # region where the pill would go
     assert pill_place(covered, screen, size)[1] == 24
-
-
-def test_pill_is_rounded_and_gradient():
-    img = np.asarray(C.pill(100, 40, "#000000", grad=["#ff0000", "#0000ff"]))
-    assert img.shape == (40, 100, 3)
-    assert img[0, 0].sum() == 0  # corner outside the rounding stays background
-    assert img[20, 5, 0] > img[20, 5, 2] and img[20, 94, 2] > img[20, 94, 0]  # red on the left, blue on the right
-    ringed = np.asarray(C.pill(100, 40, "#000000", fill="#202020", ring=["#ffffff"] * 2))
-    assert ringed[20, 0].sum() > 600 and tuple(ringed[20, 50]) == (32, 32, 32)  # bright border, solid inside
-    assert [n for _, n in C.CHIPS] == ["Auto", "Text", "Image", "Video", "Audio"]

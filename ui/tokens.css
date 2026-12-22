@@ -1,0 +1,111 @@
+/* ai-launch-ui tokens + signature components. Copy into a project and adjust the palette. */
+:root {
+  /* surfaces (dark) */
+  --page: #0e0e11; --surface: #16161a; --raised: #1d1d22; --highest: #26262c;
+  --glass: rgba(22, 22, 26, .72); --hairline: rgba(255, 255, 255, .08); --hairline-2: rgba(255, 255, 255, .14);
+  /* text */
+  --ink: #ececf1; --ink-2: #a1a1aa; --ink-3: #6b6b76; --on-grad: #0e0e11;
+  /* signature gradient (own palette; not any company's brand) */
+  --c1: #4f8cff; --c2: #8b6cff; --c3: #e25aa8; --c4: #ff9a4d;
+  --grad: linear-gradient(100deg, var(--c1), var(--c2) 38%, var(--c3) 70%, var(--c4));
+  --grad-conic: conic-gradient(from var(--spin, 0deg), var(--c1), var(--c2), var(--c3), var(--c4), var(--c1));
+  /* status on dark */
+  --danger: #ff6b6b; --warn: #ffd166; --ok: #5ee6a0;
+  /* type */
+  --font: "Segoe UI Variable Text", "Segoe UI", Inter, system-ui, sans-serif;
+  --font-display: "Segoe UI Variable Display", "Segoe UI", Inter, system-ui, sans-serif;
+  /* motion (Material 3) */
+  --ease: cubic-bezier(.2, 0, 0, 1); --ease-in: cubic-bezier(.05, .7, .1, 1); --ease-out: cubic-bezier(.3, 0, .8, .15);
+  --ease-pop: cubic-bezier(.34, 1.4, .64, 1);
+  --t-fast: 120ms; --t-state: 220ms; --t-enter: 450ms; --t-exit: 220ms; --t-reveal: 700ms;
+  /* shape */
+  --r-card: 24px; --r-sheet: 28px; --r-tag: 8px; --shadow: 0 24px 80px rgba(0, 0, 0, .55);
+}
+@property --spin { syntax: "<angle>"; inherits: true; initial-value: 0deg; }
+
+* { box-sizing: border-box; }
+body { margin: 0; font-family: var(--font); color: var(--ink); background: var(--page);
+  -webkit-font-smoothing: antialiased; font-feature-settings: "ss01", "cv11"; }
+
+/* ---- type ---- */
+.display { font: 600 36px/44px var(--font-display); letter-spacing: -.02em; }
+.headline { font: 600 28px/36px var(--font-display); letter-spacing: -.015em; }
+.title { font: 600 16px/24px var(--font); }
+.body { font: 400 14px/20px var(--font); color: var(--ink-2); }
+.label { font: 500 12px/16px var(--font); letter-spacing: .01em; color: var(--ink-3); }
+.num { font-variant-numeric: tabular-nums; }
+.grad-text { background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+
+/* ---- surfaces ---- */
+.card { background: var(--surface); border: 1px solid var(--hairline); border-radius: var(--r-card);
+  box-shadow: var(--shadow), inset 0 1px 0 rgba(255, 255, 255, .05); }
+.glass { background: var(--glass); backdrop-filter: blur(24px) saturate(140%); border: 1px solid var(--hairline);
+  box-shadow: var(--shadow), inset 0 1px 0 rgba(255, 255, 255, .06); }
+
+/* ---- buttons ---- */
+.btn { position: relative; display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 20px;
+  border-radius: 999px; border: 1px solid var(--hairline-2); background: var(--raised); color: var(--ink);
+  font: 500 14px/1 var(--font); cursor: pointer; user-select: none;
+  transition: transform var(--t-fast) var(--ease), background var(--t-state) var(--ease), box-shadow var(--t-state) var(--ease); }
+.btn:hover { background: var(--highest); }
+.btn:active { transform: scale(.97); }
+.btn:focus-visible, .chip:focus-visible { outline: 2px solid var(--c1); outline-offset: 2px; }
+.btn:disabled { opacity: .38; pointer-events: none; }
+.btn-primary { border: 0; background: var(--grad); background-size: 140% 100%; color: var(--on-grad); font-weight: 600;
+  transition: transform var(--t-fast) var(--ease-pop), background-position var(--t-enter) var(--ease); }
+.btn-primary::before { content: ""; position: absolute; inset: 4px 8px -6px; border-radius: inherit; background: var(--grad);
+  filter: blur(16px); opacity: .45; z-index: -1; transition: opacity var(--t-state) var(--ease); }
+.btn-primary:hover { transform: scale(1.02); background-position: 100% 0; }
+.btn-primary:hover::before { opacity: .75; }
+.btn-icon { width: 36px; height: 36px; padding: 0; justify-content: center; }
+
+/* ---- chips (segmented choice) ---- */
+.chips { display: flex; gap: 10px; flex-wrap: wrap; }
+.chip { height: 36px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--hairline); background: var(--raised);
+  color: var(--ink-2); font: 500 13px/1 var(--font); cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+  transition: background var(--t-state) var(--ease), color var(--t-state) var(--ease), transform var(--t-fast) var(--ease); }
+.chip:hover { background: var(--highest); color: var(--ink); }
+.chip:active { transform: scale(.96); }
+.chip[aria-pressed="true"] { color: #fff; border: 1.5px solid transparent;
+  background: linear-gradient(#1b1d2b, #1b1d2b) padding-box, var(--grad) border-box; }
+
+/* ---- thinking: shimmer bar with sharp leading edge ---- */
+.meter { position: relative; height: 6px; border-radius: 999px; background: var(--highest); overflow: hidden; }
+.meter > i { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: inherit; background: var(--grad);
+  transition: width var(--t-reveal) var(--ease-in); }
+.meter.busy > i { width: 38%; background: linear-gradient(90deg, transparent, var(--c2) 55%, var(--c3) 85%, #fff 99%);
+  animation: sweep 1.3s var(--ease) infinite; }
+@keyframes sweep { from { transform: translateX(-100%); } to { transform: translateX(270%); } }
+
+/* ---- skeleton lines ---- */
+.skeleton { height: 12px; border-radius: 6px; background: linear-gradient(90deg, var(--raised) 0 40%, var(--highest) 50%, var(--raised) 60% 100%);
+  background-size: 250% 100%; animation: skel 1.4s linear infinite; }
+@keyframes skel { from { background-position: 100% 0; } to { background-position: -150% 0; } }
+
+/* ---- breathing orb ---- */
+.orb { width: 14px; height: 14px; border-radius: 50%; background: var(--grad); filter: blur(.5px);
+  box-shadow: 0 0 18px var(--c2); animation: breathe 3s var(--ease) infinite; }
+@keyframes breathe { 0%, 100% { transform: scale(.95); opacity: .7; } 50% { transform: scale(1.05); opacity: 1; } }
+
+/* ---- edge glow: <div class="edge-glow"><span><i></i></span><span><i></i></span><span><i></i></span></div>
+   3 layers (core, bloom, wash). CSS applies filter before mask, so the blur sits on the span, the ring mask on the i. */
+.edge-glow { position: fixed; inset: 0; pointer-events: none; animation: spin 9s linear infinite; }
+.edge-glow > span { position: absolute; inset: 0; }
+.edge-glow i { position: absolute; inset: 0; border-radius: 18px; padding: var(--w); background: var(--grad-conic);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; }
+.edge-glow > span:nth-child(1) i { --w: 3px; }
+.edge-glow > span:nth-child(2) { filter: blur(14px); opacity: .85; } .edge-glow > span:nth-child(2) i { --w: 10px; }
+.edge-glow > span:nth-child(3) { filter: blur(40px); opacity: .5; } .edge-glow > span:nth-child(3) i { --w: 30px; }
+.edge-glow.thinking { animation-duration: 20s; }
+@keyframes spin { to { --spin: 360deg; } }
+
+/* ---- enter / reveal ---- */
+.enter { animation: enter var(--t-enter) var(--ease-in) both; }
+@keyframes enter { from { opacity: 0; transform: translateY(16px); } }
+.stagger > * { animation: enter var(--t-enter) var(--ease-in) both; }
+.stagger > *:nth-child(2) { animation-delay: 50ms; } .stagger > *:nth-child(3) { animation-delay: 100ms; }
+.stagger > *:nth-child(4) { animation-delay: 150ms; } .stagger > *:nth-child(5) { animation-delay: 200ms; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; }
+}

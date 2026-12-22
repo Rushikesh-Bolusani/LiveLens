@@ -1,19 +1,28 @@
-"""LiveLens: Circle to check (Ctrl+Alt+L, or click the floating handle), then optionally Watch live.
-Run: python app.py      Quit: right-click the handle."""
-import queue
+"""LiveLens: Circle to check (Ctrl+Alt+L, or click the floating launcher), then optionally Watch live.
+Run: python app.py      Quit: hover the launcher and press its x.
+The UI is HTML/CSS in ui/ shown with pywebview (Edge WebView2); this file is the bridge to the local engine."""
+import base64
+import ctypes
+import io
+import json
+import math
 import threading
-import tkinter as tk
-import tkinter.font as tkfont
+import time
+from pathlib import Path
+
+import mss
+import webview
+from PIL import Image
 
 import capture  # noqa: F401  (DPI awareness before any window exists)
-from PIL import ImageTk
-
-from circle import BG, FONT, GLOW, VERDICT_COLOR, Circle, pill, register_hotkey, rrect
-from livelens import Monitor, default_grab, default_scorers, spectrogram, warm_up
+from circle import LIMITS, auto_mode, parse_result, register_hotkey, select_box
+from livelens import Monitor, default_grab, default_scorers, ocr, spectrogram, warm_up
 from scoring import UNCERTAIN
 
+UI = Path(__file__).parent / "ui"
 INTERVAL = 1.5  # seconds between live checks
-KEY = "#010203"  # transparent colour: rounded window corners and the outline's inside are see-through and click-through
+LAUNCHER, PILL = (300, 52), (392, 190)  # logical (96-dpi) window sizes; audio modes add a spectrogram row
+LABEL = {"auto": "Auto", "text": "Text", "image": "Image", "video": "Video", "voice": "Audio"}
 
 
 def pill_place(region, screen, size, margin=24):
@@ -26,200 +35,204 @@ def pill_place(region, screen, size, margin=24):
     return x, y
 
 
-def floating(root, w, h, x, y):
-    """A borderless, always-on-top window with see-through corners."""
-    win = tk.Toplevel(root)
-    win.overrideredirect(True); win.attributes("-topmost", True)
-    win.configure(bg=KEY); win.attributes("-transparentcolor", KEY)
-    win.geometry(f"{w}x{h}+{x}+{y}")
-    c = tk.Canvas(win, width=w, height=h, bg=KEY, highlightthickness=0)
-    c.pack()
-    return win, c
+def data_url(img, fmt="JPEG", quality=90):
+    """In-memory image -> data: URL for the web view (captures never touch the disk)."""
+    buf = io.BytesIO()
+    img.convert("RGB").save(buf, fmt, quality=quality)
+    return f"data:image/{fmt.lower()};base64," + base64.b64encode(buf.getvalue()).decode()
 
 
-def draggable(win, widget, on_click=None):
-    """Drag the window by `widget`; a press without movement counts as a click."""
-    st = {}
+def place(win, x, y, w, h, radius=0):
+    """Put a window at logical (96-dpi) bounds, optionally with rounded corners (radius in logical px).
+    The size given at creation comes out wrong on scaled displays, but resize()/move() after load are exact
+    (measured: 600x150 -> 600x150 CSS px at 150%). The corner region is native because pywebview cannot make
+    windows transparent on Windows."""
+    win.events.loaded.wait(15)  # the native window exists only after the page has loaded once
+    if win.native is None:
+        return
+    win.resize(int(w), int(h))
+    win.move(int(x), int(y))
+    if radius:
+        from ctypes import wintypes
 
-    def press(e):
-        st.update(x=e.x_root, y=e.y_root, wx=win.winfo_x(), wy=win.winfo_y(), moved=False)
-
-    def move(e):
-        dx, dy = e.x_root - st["x"], e.y_root - st["y"]
-        if abs(dx) + abs(dy) > 4:
-            st["moved"] = True
-        win.geometry(f"+{st['wx'] + dx}+{st['wy'] + dy}")
-
-    def release(e):
-        if not st.get("moved") and on_click:
-            on_click()
-    widget.bind("<ButtonPress-1>", press); widget.bind("<B1-Motion>", move); widget.bind("<ButtonRelease-1>", release)
-
-
-class App:
-    def __init__(self, root):
-        self.root, self.q, self.scorers, self.live = root, queue.Queue(), None, None
-        root.withdraw()  # no main window: the handle, the overlay and the live pill are the whole UI
-        self.hotkey = register_hotkey(lambda: self.q.put(("circle", None)))  # hotkey thread -> UI thread via queue
-        sw, sh = root.winfo_screenwidth(), root.winfo_screenheight()
-        label = "◎  Circle to check" + ("   Ctrl+Alt+L" if self.hotkey else "")
-        font = (FONT, 11, "bold")
-        k = root.winfo_fpixels("1i") / 96
-        w, h = tkfont.Font(font=font).measure(label) + int(44 * k), int(44 * k)  # fits the text at any DPI
-        self.handle, c = floating(root, w, h, (sw - w) // 2, sh - int(110 * k))
-        self.handle_img = ImageTk.PhotoImage(pill(w, h, KEY, fill=BG, ring=GLOW))
-        c.create_image(0, 0, image=self.handle_img, anchor="nw")
-        c.create_text(w // 2, h // 2, text=label, fill="white", font=font)
-        draggable(self.handle, c, self.open_circle)
-        menu = tk.Menu(root, tearoff=0)
-        menu.add_command(label="Check voice (no circle)", command=lambda: self.open_circle("voice"))
-        menu.add_command(label="Quit LiveLens", command=root.destroy)
-        c.bind("<Button-3>", lambda e: menu.tk_popup(e.x_root, e.y_root))
-        self.poll()
-
-    # windows
-    def hide_all(self):
-        for w in (self.handle, *(self.live.windows() if self.live else ())):
-            w.withdraw()
-        self.root.update()
-
-    def show_launcher(self):
-        if self.live:
-            for w in self.live.windows():
-                w.deiconify()
-        else:
-            self.handle.deiconify()
-
-    def open_circle(self, mode="auto"):
-        if not any(getattr(w, "circle", False) for w in self.root.winfo_children()):
-            Circle(self, mode).win.circle = True  # one overlay at a time
-
-    def start_live(self, mode, region):
-        if self.live:
-            self.live.close()
-        if region is None and mode != "voice":
-            self.handle.deiconify(); return  # nothing to watch: circle something first
-        self.live = Live(self, mode, region)
-
-    def poll(self):
-        while not self.q.empty():
-            kind, _ = self.q.get()
-            if kind == "circle":
-                self.open_circle()
-        self.root.after(150, self.poll)
+        hwnd, rc = int(win.native.Handle.ToInt64()), wintypes.RECT()
+        ctypes.windll.user32.GetWindowRect(hwnd, ctypes.byref(rc))
+        pw, ph = rc.right - rc.left, rc.bottom - rc.top
+        r = int(radius * 2 * pw / w)  # logical -> physical using the real window size
+        ctypes.windll.user32.SetWindowRgn(hwnd, ctypes.windll.gdi32.CreateRoundRectRgn(0, 0, pw + 1, ph + 1, r, r), True)
 
 
-class Live:
-    """The live monitor: a glowing outline around the watched region and a small floating pill with the verdict."""
-    W, H = 440, 132
+class Api:
+    """Methods called from the pages (window.pywebview.api.*). Private attributes are not exposed to JS."""
 
-    def __init__(self, app, mode, region):
-        self.app, self.mode, self.region, self.q, self.stop = app, mode, region, queue.Queue(), threading.Event()
-        self.mon, self.on, self.closed = None, False, False
-        root = app.root
-        self.outline = None
-        if region:  # drawn just outside the region so it is never captured
-            m = 7
-            ow, oh = region["width"] + 2 * m, region["height"] + 2 * m
-            self.outline, oc = floating(root, ow, oh, region["left"] - m, region["top"] - m)
-            for i, (wd, col) in enumerate(((6, GLOW[1]), (3, "white"))):
-                rrect(oc, 3, 3, ow - 3, oh - 3, 18, fill="", outline=col, width=wd)
-        h = self.H + (64 if mode in ("voice", "video") else 0)
-        self.k = k = root.winfo_fpixels("1i") / 96  # drawn in 96-dpi units, then scaled once in render()
-        x, y = pill_place(region, (root.winfo_screenwidth(), root.winfo_screenheight()), (int(self.W * k), int(h * k)))
-        self.win, self.c = floating(root, int(self.W * k), int(h * k), x, y)
-        self.h = h
-        draggable(self.win, self.c)
-        self.render("Loading models…", None, "First start can take a minute.")
-        threading.Thread(target=self.load, daemon=True).start()
-        self.poll()
+    def __init__(self):
+        self._k = ctypes.windll.user32.GetDpiForSystem() / 96
+        with mss.MSS() as s:
+            self._mon = s.monitors[1]  # shortcut: primary monitor only; loop over monitors for multi-screen users
+        self._screen = (int(self._mon["width"] / self._k), int(self._mon["height"] / self._k))  # logical size
+        self._shot = self._crop = self._box = None
+        self._scorers, self._warm, self._lock = None, set(), threading.Lock()
+        self._live, self._stop, self._opening = None, threading.Event(), False
+        self._ov = self._pill = self._launcher = None
 
-    def windows(self):
-        return [w for w in (self.win, self.outline) if w is not None]
+    # ---------- helpers
+    def _stage(self, text):
+        self._ov.evaluate_js(f"stage({json.dumps(text)})")
 
-    # drawing
-    def render(self, title, p, sub, verdict=None, stopped=False):
-        c, w, h = self.c, self.W, self.h
-        c.delete("all")
-        rrect(c, 1, 1, w - 1, h - 1, 26, fill=BG, outline="#3c4043")
-        dot = VERDICT_COLOR.get(verdict, "#9aa0a6" if stopped else GLOW[0])
-        c.create_oval(20, 22, 32, 34, fill=dot, outline="")
-        c.create_text(42, 28, anchor="w", text=title + ("" if p is None else f"  {p:.0%} AI"), fill="white",
-                      font=(FONT, 13, "bold"))
-        c.create_text(20, 52, anchor="w", text=sub, fill="#c4c7c5", font=(FONT, 9), width=(w - 40) * self.k)
-        # timeline: smoothed scores, uncertain band shaded
-        x0, y0, tw, th = 20, 68, w - 40, 40
-        c.create_rectangle(x0, y0, x0 + tw, y0 + th, fill="#2b2b2b", outline="")
-        c.create_rectangle(x0, y0 + th * (1 - UNCERTAIN[1]), x0 + tw, y0 + th * (1 - UNCERTAIN[0]), fill="#3a3a3a", outline="")
-        pts = [q for _, q in (self.mon.timeline if self.mon else [])][-60:]
-        if len(pts) > 1:
-            c.create_line(*[v for i, q in enumerate(pts) for v in (x0 + i * tw / (len(pts) - 1), y0 + th * (1 - q))],
-                          fill=GLOW[0], width=2)
-        if self.mon is not None and self.mon.last_audio is not None:
-            from PIL import ImageTk
+    def _ready(self, mode, stage=None):
+        with self._lock:  # one model load at a time, even if the user switches chips quickly
+            if self._scorers is None:
+                stage and stage("Loading detectors (first time only)…")
+                self._scorers = default_scorers()
+            if mode not in self._warm:
+                stage and stage(f"Loading the {LABEL[mode].lower()} detector…")
+                warm_up(mode)
+                self._warm.add(mode)
+        return self._scorers
 
-            self.spec = ImageTk.PhotoImage(spectrogram(*self.mon.last_audio, size=(int(tw * self.k), int(54 * self.k))))
-            c.create_image(x0, 116, image=self.spec, anchor="nw")
-        # buttons: stop / close, and circle again
-        bx = w - 30
-        c.create_oval(bx - 16, 12, bx + 16, 44, fill="#d93025" if not stopped else "#3c4043", outline="", tags="b1")
-        c.create_text(bx, 28, text="■" if not stopped else "✕", fill="white", font=(FONT, 11), tags="b1")
-        c.tag_bind("b1", "<ButtonRelease-1>", lambda e: self.close() if stopped else self.halt())
-        c.create_oval(bx - 56, 12, bx - 24, 44, fill="#3c4043", outline="", tags="b2")
-        c.create_text(bx - 40, 28, text="◎", fill="white", font=(FONT, 13), tags="b2")
-        c.tag_bind("b2", "<ButtonRelease-1>", lambda e: self.app.open_circle())
-        c.create_text(w - 20, h - 10, anchor="se", text="estimate, not proof", fill="#80868b", font=(FONT, 8))
-        c.scale("all", 0, 0, self.k, self.k)  # images keep their place; the spectrogram is already made at scaled size
+    # ---------- overlay
+    def _fit_overlay(self):
+        m, k = self._mon, self._k
+        place(self._ov, m["left"] / k, m["top"] / k, math.ceil(m["width"] / k), math.ceil(m["height"] / k))
 
-    # engine
-    def load(self):  # off the UI thread: model loading must not freeze anything
-        try:
-            self.app.scorers = self.app.scorers or default_scorers()
-            warm_up(self.mode)
-            self.q.put(("ready", Monitor(self.mode, self.region, default_grab(self.mode), self.app.scorers)))
-        except Exception as e:  # missing model, no OCR program, no audio device
-            self.q.put(("error", f"Cannot start: {e}"))
-
-    def work(self):
-        while not self.stop.is_set():
-            try:
-                self.q.put(("score", self.mon.step()))
-            except Exception as e:
-                self.q.put(("score", (None, f"Error: {e}")))
-            self.stop.wait(INTERVAL)
-
-    def poll(self):
-        if self.closed:
+    def open_circle(self):
+        if self._opening:
             return
-        while not self.q.empty():
-            kind, val = self.q.get()
-            if kind == "ready" and not self.stop.is_set():
-                self.mon, self.on = val, True
-                threading.Thread(target=self.work, daemon=True).start()
-                self.render("Watching…", None, f"Live {self.mode} check, every {INTERVAL:g} s")
-            elif kind == "error":
-                self.render("Can't start", None, val, stopped=True); self.stop.set()
-            elif kind == "score" and self.on:
-                p, text = val
-                verdict = text.split(",")[0] if p is not None else None
-                self.render(verdict or "Nothing to judge", p, text if p is None else (text[len(verdict) + 2:] or f"Live {self.mode} check"),
-                            verdict)
-        self.win.after(200, self.poll)
+        self._opening = True
+        try:
+            for w in (self._launcher, self._pill):
+                w.hide()
+            time.sleep(0.25)  # let the windows disappear so they are not in the screenshot
+            with mss.MSS() as s:
+                g = s.grab(self._mon)
+            self._shot, self._crop, self._box = Image.frombytes("RGB", g.size, g.bgra, "raw", "BGRX"), None, None
+            self._ov.evaluate_js(f"start({json.dumps(data_url(self._shot))}, {json.dumps(LIMITS)})")
+            self._fit_overlay()  # after the grab: resizing makes the window visible
+            self._ov.show()
+        finally:
+            self._opening = False
 
-    def halt(self):
-        """OFF: stop capturing, keep the timeline and show the summary until the pill is closed."""
-        self.stop.set(); self.on = False
-        if self.outline:
-            self.outline.destroy(); self.outline = None
-        self.render("Stopped", None, self.mon.summary() if self.mon else "Stopped before the first check.", stopped=True)
+    def select(self, points, dpr):
+        """Pointer gesture in CSS pixels -> selection box in CSS pixels (None if too small)."""
+        box = select_box([(x * dpr, y * dpr) for x, y in points], self._shot.size)
+        if box is None:
+            return None
+        self._box, self._crop = box, self._shot.crop(box)
+        return [v / dpr for v in box]
+
+    def check(self, mode):
+        crop = self._crop
+        if crop is None and mode != "voice":
+            return parse_result(None, "Circle something first.")
+        try:
+            m = mode
+            if m == "auto":
+                self._stage("Reading the selection…")
+                m = auto_mode(ocr(crop))
+            scorers = self._ready(m, self._stage)
+            self._stage({"voice": "Listening to what's playing (4 s)…", "video": "Watching and listening (4 s)…",
+                         "text": "Reading the text and scoring it…"}.get(m, "Looking for generator traces…"))
+            from audio_capture import record
+
+            grab = {"image": lambda r: crop, "text": lambda r: crop, "voice": lambda r: record(4.0),
+                    "video": lambda r: {"frame": crop, "audio": record(4.0)}}[m]
+            p, text = Monitor(m, None, grab, scorers).step()
+            return parse_result(p, text, m if mode == "auto" else None)
+        except Exception as e:  # missing model, no OCR program, no audio device
+            return parse_result(None, f"Cannot check: {e}")
+
+    def heatmap(self):
+        from heatmap import overlay, patch_scores
+        from scoring import score_image
+
+        self._ready("image")
+        return data_url(overlay(self._crop, patch_scores(self._crop, score_image)))
 
     def close(self):
-        self.stop.set(); self.closed = True
-        for w in self.windows():
+        self._ov.evaluate_js("document.getElementById('shot').removeAttribute('src')")
+        self._ov.hide()
+        self._shot = self._crop = None  # drop the capture (Rule 5: nothing kept)
+        (self._pill if self._live else self._launcher).show()
+
+    # ---------- live
+    def watch(self, mode):
+        region = None
+        if self._box:
+            l, t, r, b = self._box
+            region = {"left": self._mon["left"] + l, "top": self._mon["top"] + t, "width": r - l, "height": b - t}
+        if mode == "auto":
+            mode = auto_mode(ocr(self._crop)) if self._crop is not None else "image"
+        if region is None and mode != "voice":
+            return
+        self.close_live(show_launcher=False)
+        self._ov.hide()
+        self._shot = self._crop = None
+        size = (PILL[0], PILL[1] + (64 if mode in ("voice", "video") else 0))
+        logical = region and {k: v / self._k for k, v in region.items()}
+        x, y = pill_place(logical, self._screen, size)
+        place(self._pill, self._mon["left"] / self._k + x, self._mon["top"] / self._k + y, *size, radius=20)
+        self._pill.evaluate_js(f"setup({json.dumps(f'Watching · {LABEL[mode]}')}, {json.dumps(list(UNCERTAIN))})")
+        self._pill.show()
+        self._stop = stop = threading.Event()
+        self._live = threading.Thread(target=self._run_live, args=(mode, region, stop), daemon=True)
+        self._live.start()
+
+    def _run_live(self, mode, region, stop):
+        try:
+            mon = Monitor(mode, region, default_grab(mode), self._ready(mode))
+        except Exception as e:
+            self._pill.evaluate_js(f"update({json.dumps(parse_result(None, f'Cannot start: {e}'))})")
+            return
+        self._monitor = mon
+        while not stop.is_set():
+            try:
+                r = parse_result(*mon.step())
+            except Exception as e:
+                r = parse_result(None, f"Error: {e}")
+            r["series"] = [q for _, q in mon.timeline][-60:]
+            if mon.last_audio is not None:
+                r["spec"] = data_url(spectrogram(*mon.last_audio, size=(360, 52)), "PNG")
+            if not stop.is_set():
+                self._pill.evaluate_js(f"update({json.dumps(r)})")
+            stop.wait(INTERVAL)
+
+    def stop_live(self):
+        self._stop.set()
+        mon = getattr(self, "_monitor", None)
+        self._pill.evaluate_js(f"halted({json.dumps(mon.summary() if mon else 'Stopped before the first check.')})")
+
+    def close_live(self, show_launcher=True):
+        self._stop.set()
+        self._live = self._monitor = None
+        self._pill.hide()
+        if show_launcher:
+            self._launcher.show()
+
+    def quit(self):
+        self._stop.set()
+        for w in (self._ov, self._pill, self._launcher):
             w.destroy()
-        self.app.live = None
-        self.app.handle.deiconify()
+
+
+def main():
+    api = Api()
+    sw, sh = api._screen
+    common = dict(js_api=api, frameless=True, on_top=True, background_color="#0E0E11")
+    api._launcher = webview.create_window("LiveLens", str(UI / "launcher.html"), width=LAUNCHER[0], height=LAUNCHER[1],
+                                          x=(sw - LAUNCHER[0]) // 2, y=sh - LAUNCHER[1] - 72, **common)
+    api._pill = webview.create_window("LiveLens live", str(UI / "pill.html"), width=PILL[0], height=PILL[1], hidden=True,
+                                      **common)
+    api._ov = webview.create_window("LiveLens circle", str(UI / "overlay.html"), width=sw, height=sh, x=0, y=0,
+                                    hidden=True, easy_drag=False, **common)
+
+    def started():
+        lw, lh = LAUNCHER
+        place(api._launcher, (sw - lw) // 2, sh - lh - 110, lw, lh, radius=lh / 2)  # clear of the taskbar
+        if not register_hotkey(lambda: threading.Thread(target=api.open_circle, daemon=True).start()):
+            api._launcher.evaluate_js("nokey()")  # another program owns Ctrl+Alt+L: the launcher still works
+
+    webview.start(started)
 
 
 if __name__ == "__main__":
-    root = tk.Tk(); App(root); root.mainloop()
+    main()
