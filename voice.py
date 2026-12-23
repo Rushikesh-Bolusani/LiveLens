@@ -34,9 +34,13 @@ def to_mono16k(x, sr):
     if x.ndim > 1:
         x = x.mean(axis=1)
     if sr != SR:
-        import librosa  # imported late; only needed when the source is not already 16 kHz
+        import math
 
-        x = librosa.resample(x, orig_sr=sr, target_sr=SR)
+        import soxr  # what librosa.resample(res_type="soxr_hq") runs, without librosa's ~290 MB of dependencies
+
+        y = soxr.resample(x, sr, SR, quality="soxr_hq")
+        n = math.ceil(len(x) * SR / sr)  # librosa then pads / trims to this length; bit-identical (checked on 72 cases)
+        x = np.pad(y, (0, max(0, n - len(y))))[:n]
     return x
 
 

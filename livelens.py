@@ -109,11 +109,15 @@ def is_black(img):
 def ocr(img):
     import os
     import shutil
+    import sys
 
     import pytesseract  # needs the Tesseract program installed; imported late so image mode works without it
 
+    bundled = os.path.join(os.path.dirname(sys.executable), "tesseract", "tesseract.exe")  # copy shipped by the installer
     win_default = r"C:\Program Files\Tesseract-OCR\tesseract.exe"  # the Windows installer does not add itself to PATH
-    if not shutil.which("tesseract") and os.path.exists(win_default):
+    if getattr(sys, "frozen", False) and os.path.exists(bundled):
+        pytesseract.pytesseract.tesseract_cmd = bundled
+    elif not shutil.which("tesseract") and os.path.exists(win_default):
         pytesseract.pytesseract.tesseract_cmd = win_default
     return pytesseract.image_to_string(img)
 

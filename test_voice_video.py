@@ -49,3 +49,15 @@ def test_fusion_and_no_audio_fallback():
 def test_voice_mode_in_monitor_with_no_audio_device():
     m = Monitor("voice", None, lambda r: (None, 16000), {"voice": lambda clip: None if clip[0] is None else 0.9})
     assert m.step()[0] is None and m.summary() == "No scores yet."
+
+
+def test_to_mono16k_matches_librosa():
+    librosa = pytest.importorskip("librosa")
+    import numpy as np
+
+    from voice import to_mono16k
+
+    rng = np.random.default_rng(1)
+    for sr, n in ((48000, 192007), (44100, 1000), (22050, 7)):
+        x = (rng.standard_normal(n) * 0.3).astype(np.float32)
+        assert np.array_equal(to_mono16k(x, sr), librosa.resample(x, orig_sr=sr, target_sr=16000))
