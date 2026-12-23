@@ -36,6 +36,7 @@ LZMAUseSeparateProcess=yes
 ; Output: LiveLens-1.0.0-setup.exe + LiveLens-1.0.0-setup-1.bin, -2.bin, ... (all must sit in one folder).
 DiskSpanning=yes
 DiskSliceSize=2000000000
+LicenseFile=..\LICENSE
 InfoBeforeFile=THIRD_PARTY.md
 UninstallDisplayIcon={app}\{#MyAppExeName}
 UninstallDisplayName={#MyAppName}
@@ -48,6 +49,7 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 [Files]
 Source: "{#DistDir}\*"; DestDir: "{app}"; Excludes: "LiveLens-smoke.exe"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "THIRD_PARTY.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
 #if BundleTesseract
 ; Minimal Tesseract 5.4.0 (UB Mannheim build): tesseract.exe + its 26-DLL import closure + English model (~120 MB, ~28 MB compressed).
 Source: "{#TessDir}\tesseract.exe"; DestDir: "{app}\tesseract"; Flags: ignoreversion

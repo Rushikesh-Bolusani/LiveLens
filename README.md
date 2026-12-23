@@ -115,3 +115,9 @@ test a model on its own training data) are in the model cards.
 | `evaluate.py`, `metrics.py`, `calibrate.py`, `dataset.py` | Evaluation pipeline behind the dataset gate |
 
 Third-party: `third_party/aasist` is from clovaai/aasist (MIT, NAVER Corp); see its LICENSE and NOTICE.
+
+## License
+
+LiveLens code: [MIT](LICENSE), Copyright (c) 2026 Bolusani Rushikesh. Models and training data keep their own
+licences, listed in [packaging/THIRD_PARTY.md](packaging/THIRD_PARTY.md). The image head (`models/image_head.pt`) was
+trained on OpenFake (CC BY-NC 4.0), so builds that include it are for non-commercial use.

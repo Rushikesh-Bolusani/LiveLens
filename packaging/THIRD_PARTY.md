@@ -1,8 +1,8 @@
 LiveLens 1.0.0 - licences and attributions
 =============================================
 
-LiveLens (c) Bolusani Rushikesh. The repository has no LICENSE file yet, so no open-source
-licence is granted for the LiveLens code itself. [TO DECIDE before sharing]
+LiveLens code: Copyright (c) 2026 Bolusani Rushikesh, MIT License (full text in LICENSE).
+The MIT licence covers the LiveLens code only; the models and data below keep their own licences.
 
 LiveLens estimates whether text, images, video or voice were made by AI. Its scores are
 estimates and can be wrong; do not rely on them alone.
