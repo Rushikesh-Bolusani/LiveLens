@@ -55,6 +55,9 @@
     border-radius: var(--r-sheet) var(--r-sheet) 0 0; transform: translate(-50%, 110%);
     transition: transform var(--t-enter) var(--ease-in); }
   #sheet.up { transform: translate(-50%, 0); }
+  /* video check: live frames of the circled area, so the video keeps playing inside the selection */
+  #sel .feed { position: absolute; inset: 0; width: 100%; height: 100%; display: none; opacity: 1; transition: none; }
+  #sel.feeding .feed { display: block; }
   .handle { width: 36px; height: 4px; border-radius: 4px; background: var(--hairline-2); margin: 0 auto 16px; }
   .row { display: flex; align-items: center; gap: 12px; }
   .status { margin: 22px 0 6px; min-height: 64px; }
@@ -101,7 +104,7 @@
 <div id="stage">
   <img id="shot" alt="">
   <div id="dim"></div>
-  <div id="sel"><img alt=""></div>
+  <div id="sel"><img alt=""><img class="feed" alt=""></div>
   <div id="brk"><i class="br tl"></i><i class="br tr"></i><i class="br bl"></i><i class="br brr"></i>
     <i class="hd" data-h="n" title="Drag to adjust"></i><i class="hd" data-h="s" title="Drag to adjust"></i><i class="hd" data-h="w" title="Drag to adjust"></i><i class="hd" data-h="e" title="Drag to adjust"></i>
     <i class="hd" data-h="nw" title="Drag to adjust"></i><i class="hd" data-h="ne" title="Drag to adjust"></i><i class="hd" data-h="sw" title="Drag to adjust"></i><i class="hd" data-h="se" title="Drag to adjust"></i></div>
@@ -165,7 +168,11 @@ let mode = "auto", box = null, token = 0, points = [], drawing = false, shift = 
 const ink = $("#ink"), ctx = ink.getContext("2d"), dpr = () => window.devicePixelRatio || 1;
 
 // ---- called from Python
+function feed(url) {  // a live frame of the circled area from Python (null = back to the frozen screenshot)
+  if (url) { $("#sel .feed").src = url; $("#sel").classList.add("feeding"); } else $("#sel").classList.remove("feeding");
+}
 function start(shotUrl, limits) {
+  feed(null);
   $("#shot").src = shotUrl; $("#limits").textContent = limits;
   box = null; mode = "auto"; points = []; setShift(0);
   $("#sel").style.display = $("#brk").style.display = "none"; $("#sel").className = "";

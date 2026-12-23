@@ -17,8 +17,15 @@ A GRIET Data Science project by Bolusani Rushikesh.
 4. **Watch live** (text, image), **Watch & listen live** (video) or **Listen live** (audio) keeps checking every
    1.5 s in a small floating capsule with a score-over-time graph.
 
-Audio needs no circle: use **Check what's playing** in the hint. LiveLens records 4 s of whatever is playing
-(system loopback) and shows the spectrogram of what it heard. Muting your PC does not stop it, because Windows hands it
+Audio needs no circle: use **Check what's playing** in the hint. LiveLens listens to whatever is playing
+(system loopback) and shows the spectrogram of what it heard.
+
+Video and audio checks stop as soon as the answer is clear instead of running for a fixed time: audio usually after
+its first 4 s, video after about 5 s (a frame a second, plus the first 4 s of sound to hear whether there is speech);
+unclear cases keep going, up to 8 s of video or 20 s of sound. The stopping rule was chosen on dev data and gave the
+same error rate as using every frame / window on held-out tests ([reports/early_stop.md](reports/early_stop.md)).
+The video keeps playing inside the circle while it is checked (the overlay is hidden from screen capture, so LiveLens
+sees the real video under it). Muting your PC does not stop it, because Windows hands it
 the sound before volume and mute are applied. Muting the video player does.
 
 | Audio check | Result |

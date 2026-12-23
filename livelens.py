@@ -26,6 +26,78 @@ UNVALIDATED = {} if _voice_v2() else {
 BLACK = "Region is black: protected (DRM) video cannot be analysed. No result."
 
 
+def settle(scores, lo, hi, kmin, kmax):
+    """Early stop: the running mean once it is clearly AI (>= hi) or clearly human (<= lo) after kmin scores, or at kmax
+    scores whatever it is; None = keep watching / listening. lo, hi, kmin chosen on dev data (tools/early_stop.py)."""
+    k = len(scores)
+    m = sum(scores) / k if k else None
+    if k >= min(kmin, kmax) and (m >= hi or m <= lo) or k >= kmax:
+        return m
+    return None
+
+
+EARLY = {"video": (0.35, 0.7, 3), "voice": (0.15, 0.6, 1)}  # (lo, hi, kmin) chosen on dev: reports/early_stop.md
+CAP = {"video": 8, "voice": 5}  # at most 8 frames (one a second) / five 4 s windows, then decide anyway
+WINDOW = 4.0  # seconds of sound per voice score (the voice model's window)
+
+
+def decide_early(mode, frame, sound, scorers, progress=lambda text: None, every=1.0):
+    """One Video or Audio check that stops as soon as the answer is clear instead of a fixed length.
+    Video: a frame a second (frame() -> image) while sound(4.0) records; stops once the frames settle and, if speech
+    was heard, its first 4 s window is in. Audio: stops after the first clearly judged 4 s window.
+    Returns (p or None, verdict note, seconds used, last audio clip)."""
+    import threading
+
+    from fusion import fuse
+
+    t0, done, heard, clips = time.time(), threading.Event(), [], []
+
+    def listen():  # 4 s windows back to back, each scored as soon as it is in
+        while not done.is_set() and len(clips) < CAP["voice"]:
+            c = sound(WINDOW)
+            clips.append(c)
+            p = scorers["voice"](c)
+            if p is not None:
+                heard.append(p)
+                if mode == "voice" and settle(heard, *EARLY["voice"], kmax=CAP["voice"]) is not None:
+                    done.set()  # clear already: stop listening
+
+    secs = lambda: round(time.time() - t0)
+    if mode == "voice":
+        listen_ = threading.Thread(target=listen, daemon=True)
+        listen_.start()
+        while listen_.is_alive():
+            listen_.join(every)
+            progress(f"Listening… {secs()} s")
+        last = clips[-1] if clips else None
+        if not heard:
+            return None, NOTHING["voice"], secs(), last
+        return settle(heard, 0.0, 1.0, 1, len(heard)), f"decided after {secs()} s of sound", secs(), last
+
+    th = threading.Thread(target=listen, daemon=True)
+    th.start()
+    frames = []
+    while len(frames) < CAP["video"]:
+        t1 = time.time()
+        img = frame()
+        if not is_black(img):
+            frames.append(scorers["frame"](img))
+        progress(f"Watching and listening… {secs()} s")
+        f = settle(frames, *EARLY["video"], kmax=CAP["video"]) if frames else None
+        sound_in = len(clips) > 0 or not th.is_alive()  # the first 4 s window tells whether there is speech
+        if f is not None and sound_in and (not heard or settle(heard, *EARLY["voice"], kmax=CAP["voice"]) is not None
+                                           or len(frames) >= CAP["video"]):
+            break
+        time.sleep(max(0.0, every - (time.time() - t1)))
+    done.set()
+    last = clips[-1] if clips else None
+    if not frames:
+        return None, BLACK if not heard else NOTHING["video"], secs(), last
+    fm = sum(frames) / len(frames)
+    p, note = fuse(fm, sum(heard) / len(heard) if heard else None)
+    return p, f"{note}, decided after {secs()} s", secs(), last
+
+
 def is_black(img):
     """Protected video often captures as pure black; never score that."""
     import numpy as np
@@ -128,7 +200,7 @@ def default_scorers():
     import image_ssl
 
     image = image_ssl.score_image if image_ssl.available() else score_image  # image v2 (reports/image_training.md)
-    return {"image": image, "text": lambda img: score_text(ocr(img)), "voice": voice, "video": video}
+    return {"image": image, "text": lambda img: score_text(ocr(img)), "voice": voice, "video": video, "frame": score_frame}
 
 
 def video_frame_only(frame, audio):

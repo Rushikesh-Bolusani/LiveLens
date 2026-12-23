@@ -16,7 +16,7 @@ from PIL import Image
 
 import capture  # noqa: F401  (DPI awareness before any window exists)
 from circle import LIMITS, adjust_box, auto_mode, moving, live_verb, parse_result, register_hotkey, select_box
-from livelens import Monitor, default_grab, default_scorers, ocr, spectrogram, warm_up
+from livelens import Monitor, decide_early, default_grab, default_scorers, ocr, spectrogram, warm_up
 from scoring import UNCERTAIN
 
 UI = Path(__file__).parent / "ui"
@@ -72,7 +72,7 @@ class Api:
         self._screen = (int(self._mon["width"] / self._k), int(self._mon["height"] / self._k))  # logical size
         self._shot = self._crop = self._box = None
         self._scorers, self._warm, self._lock = None, set(), threading.Lock()
-        self._live, self._stop, self._opening = None, threading.Event(), False
+        self._live, self._stop, self._opening, self._feed = None, threading.Event(), False, None
         self._ov = self._pill = self._launcher = None
 
     # ---------- helpers
@@ -94,11 +94,14 @@ class Api:
     def _fit_overlay(self):
         m, k = self._mon, self._k
         place(self._ov, m["left"] / k, m["top"] / k, math.ceil(m["width"] / k), math.ceil(m["height"] / k))
+        if self._ov.native is not None:  # WDA_EXCLUDEFROMCAPTURE: frames of a playing video are grabbed through the overlay
+            ctypes.windll.user32.SetWindowDisplayAffinity(int(self._ov.native.Handle.ToInt64()), 0x11)
 
     def open_circle(self):
         if self._opening:
             return
         self._opening = True
+        self._stop_feed()
         try:
             for w in (self._launcher, self._pill, self._ov):  # the overlay too: re-opening must not capture itself
                 w.hide()
@@ -117,6 +120,7 @@ class Api:
 
     def select(self, points, dpr):
         """Pointer gesture in CSS pixels -> selection box in CSS pixels (None if too small)."""
+        self._stop_feed()
         box = select_box([(x * dpr, y * dpr) for x, y in points], self._shot.size)
         if box is None:
             return None
@@ -125,6 +129,7 @@ class Api:
 
     def resize(self, box, dpr):
         """Selection box after dragging its edges (CSS pixels) -> clamped box in CSS pixels (None if too small)."""
+        self._stop_feed()
         b = adjust_box([v * dpr for v in box], self._shot.size)
         if b is None:
             return None
@@ -141,8 +146,25 @@ class Api:
                 self._stage("Reading the selection…")
                 motion = moving(crop, self._shot2.crop(self._box))
                 m = auto_mode("" if motion else ocr(crop), crop, motion)
+            if m not in ("voice", "video"):
+                self._stop_feed()
             scorers = self._ready(m, self._stage)
             from audio_capture import record
+
+            if m in ("voice", "video"):  # watch / listen only until the answer is clear (livelens.decide_early)
+                from capture import grab
+
+                self._start_feed()  # the video keeps playing inside the selection while it is analysed
+
+                region = self._region()
+                p, note, _, clip = decide_early(m, lambda: grab(region), record, scorers, self._stage)
+                text = note if p is None else f"{Monitor(m, None, None, scorers).verdict(p)}, {note}"
+                r = parse_result(p, text, used=m if mode == "auto" else None)
+                if clip is not None and clip[0] is not None:
+                    r["spec"] = data_url(spectrogram(*clip, size=(1280, 128)), "PNG")
+                    if p is not None and (m == "voice" or "video + audio" in note):  # only when speech was judged
+                        r["detail"] = " ".join(s for s in (r["detail"], AUDIO_NOTE) if s)
+                return r
 
             def hear():
                 words = "Listening to what's playing" if m == "voice" else "Watching the frame, listening to its sound"
@@ -164,6 +186,35 @@ class Api:
         except Exception as e:  # missing model, no OCR program, no audio device
             return parse_result(None, f"Cannot check: {e}")
 
+    def _start_feed(self, fps=15):
+        """Mirror the circled screen area into the selection (~15 fps) until the overlay closes or the selection
+        changes: the overlay is excluded from capture, so the frames are the live video, not the frozen screenshot."""
+        self._stop_feed()
+        region, stop = self._region(), threading.Event()
+        if region is None:
+            return
+        dpr = self._k
+
+        def run():
+            with mss.MSS() as s:
+                while not stop.is_set():
+                    t0 = time.time()
+                    g = s.grab(region)
+                    im = Image.frombytes("RGB", g.size, g.bgra, "raw", "BGRX")
+                    im = im.resize((max(1, round(im.width / dpr)), max(1, round(im.height / dpr))))  # CSS size: less to send
+                    if not stop.is_set():
+                        self._ov.evaluate_js(f"feed({json.dumps(data_url(im, quality=75))})")
+                    stop.wait(max(0.0, 1 / fps - (time.time() - t0)))
+
+        self._feed = stop
+        threading.Thread(target=run, daemon=True).start()
+
+    def _stop_feed(self):
+        if self._feed is not None:
+            self._feed.set()
+            self._feed = None
+            self._ov.evaluate_js("feed(null)")
+
     def heatmap(self):
         from heatmap import overlay, patch_scores
         from scoring import score_image
@@ -172,22 +223,28 @@ class Api:
         return data_url(overlay(self._crop, patch_scores(self._crop, score_image)))
 
     def close(self):
+        self._stop_feed()
         self._ov.evaluate_js("document.getElementById('shot').removeAttribute('src')")
         self._ov.hide()
         self._shot = self._shot2 = self._crop = None  # drop the captures (Rule 5: nothing kept)
         (self._pill if self._live else self._launcher).show()
 
     # ---------- live
+    def _region(self):
+        """The selection in screen pixels (None before anything is circled)."""
+        if not self._box:
+            return None
+        l, t, r, b = self._box
+        return {"left": self._mon["left"] + l, "top": self._mon["top"] + t, "width": r - l, "height": b - t}
+
     def watch(self, mode):
-        region = None
-        if self._box:
-            l, t, r, b = self._box
-            region = {"left": self._mon["left"] + l, "top": self._mon["top"] + t, "width": r - l, "height": b - t}
+        region = self._region()
         if mode == "auto":
             mode = auto_mode(ocr(self._crop), self._crop, moving(self._crop, self._shot2.crop(self._box))) if self._crop is not None else "image"
         if region is None and mode != "voice":
             return
         self.close_live(show_launcher=False)
+        self._stop_feed()
         self._ov.hide()
         self._shot = self._crop = None
         size = (PILL[0], PILL[1] + (64 if mode in ("voice", "video") else 0))

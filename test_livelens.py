@@ -1,3 +1,4 @@
+from livelens import settle  # noqa: E402
 import pytest
 from livelens import Monitor
 
@@ -78,3 +79,46 @@ def test_video_verdict_ignores_unvalidated_voice():
     assert p == 0.1 and "99%" in note and "not counted" in note
     assert video_frame_only(0.7, None) == (0.7, "frame only (no audio)")
     assert video_frame_only(None, 0.99)[0] is None
+
+
+
+
+def test_settle_stops_when_clear_or_at_the_cap():
+    assert settle([0.97], 0.2, 0.9, 1, 4) == 0.97  # clearly AI at once
+    assert settle([0.6], 0.2, 0.9, 1, 4) is None  # unclear: keep going
+    assert settle([0.95], 0.2, 0.9, 2, 4) is None  # needs two scores first
+    assert settle([0.1, 0.1], 0.2, 0.9, 2, 4) == 0.1
+    assert abs(settle([0.6, 0.5, 0.4, 0.7], 0.2, 0.9, 1, 4) - 0.55) < 1e-9  # cap reached: decide on the mean
+    assert settle([0.6, 0.5], 0.0, 1.0, 4, 2) == 0.55  # a stream shorter than kmin still ends
+
+
+def _fake(frames_p, voice_p, silent=False):
+    import numpy as np
+    from PIL import Image
+
+    img = Image.new("RGB", (8, 8), (90, 90, 90))
+    fs, vs = iter(frames_p), iter(voice_p)
+    sound = lambda s: (np.zeros(16) if silent else np.ones(16), 16000)
+    return (lambda: img), sound, {"frame": lambda i: next(fs), "voice": lambda c: None if silent else next(vs)}
+
+
+def test_decide_early_voice_stops_at_first_clear_window(monkeypatch):
+    import livelens as L
+
+    monkeypatch.setattr(L, "WINDOW", 0.0)
+    frame, sound, sc = _fake([], [0.97, 0.5, 0.5])
+    p, note, *_ = L.decide_early("voice", frame, sound, sc, every=0.01)
+    assert p == 0.97 and "decided after" in note
+    frame, sound, sc = _fake([], [], silent=True)
+    assert L.decide_early("voice", frame, sound, sc, every=0.01)[0] is None  # silence: no verdict
+
+
+def test_decide_early_video_needs_three_clear_frames(monkeypatch):
+    import livelens as L
+
+    monkeypatch.setattr(L, "WINDOW", 0.0)
+    frame, sound, sc = _fake([0.9] * 8, [], silent=True)
+    p, note, *_ = L.decide_early("video", frame, sound, sc, every=0.01)
+    assert abs(p - 0.9) < 1e-9 and "video only" in note
+    frame, sound, sc = _fake([0.5] * 8, [], silent=True)  # never clear: stops at the cap, on the mean
+    assert abs(L.decide_early("video", frame, sound, sc, every=0.01)[0] - 0.5) < 1e-9
