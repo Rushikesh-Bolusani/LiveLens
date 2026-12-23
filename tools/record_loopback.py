@@ -19,10 +19,10 @@ from tools.train_voice import ROOT, gary_rows, itw_rows, split_of  # noqa: E402
 from voice import to_mono16k  # noqa: E402
 
 SPLIT = sys.argv[1] if len(sys.argv) > 1 else "test"
-OUT = os.path.join(ROOT, "loopback_" + SPLIT)
+OUT = os.path.join(ROOT, "loopback_" + os.environ.get("LOOPBACK_NAME", SPLIT))  # same clips, another chain setting
 PER_CLASS = int(sys.argv[2]) // 2 if len(sys.argv) > 2 else 150
 DATA_SPLIT = "test" if SPLIT == "test2" else SPLIT
-USED = {c["id"] for c in json.load(open(os.path.join(ROOT, "loopback_test", "meta.json")))["clips"]} if SPLIT == "test2" else set()
+USED = {c["id"] for c in json.load(open(os.path.join(ROOT, "loopback_test_clean_noenh", "meta.json")))["clips"]} if SPLIT == "test2" else set()
 CROP = 4.2 if SPLIT == "train" else None  # train clips: first 4.2 s is all the head sees
 
 
@@ -41,6 +41,10 @@ def pick():
     return chosen
 
 
+def lead_silent(rec_x, sr=48000):
+    return float(np.sqrt((rec_x[: sr // 10] ** 2).mean())) < 1e-4
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     spk = sc.get_microphone(sc.default_speaker().name, include_loopback=True)
@@ -50,10 +54,18 @@ def main():
         sf.write(tmp, x, 16000)
         dur = len(x) / 16000
         player = threading.Thread(target=lambda: (time.sleep(0.15), winsound.PlaySound(tmp, winsound.SND_FILENAME)))
-        with spk.recorder(samplerate=48000, channels=2) as rec:
-            player.start()
-            rec_x = rec.record(numframes=int((dur + 0.4) * 48000))
-        player.join()
+        for _ in range(20):  # the 0.1 s before playback must be silent: any other sound (a browser tab...) spoils the clip
+            with spk.recorder(samplerate=48000, channels=2) as rec:
+                player.start()
+                rec_x = rec.record(numframes=int((dur + 0.4) * 48000))
+            player.join()
+            if lead_silent(rec_x):
+                break
+            print("other sound is playing; waiting", flush=True)
+            time.sleep(15)
+            player = threading.Thread(target=lambda: (time.sleep(0.15), winsound.PlaySound(tmp, winsound.SND_FILENAME)))
+        else:
+            raise SystemExit("other audio kept playing through the speakers; stop it and run again")
         name = f"{k:03d}_{m['ds']}_{m['id']}.wav"
         sf.write(os.path.join(OUT, name), rec_x.mean(1).astype(np.float32), 48000)
         meta.append({**m, "file": name})

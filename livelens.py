@@ -10,9 +10,9 @@ NOTHING = {"text": f"Too short to judge (under {MIN_WORDS} words read)", "voice"
            "image": "Nothing to judge", "video": "Nothing to judge (no frame and no audio)"}
 # Modes whose model has not passed evaluation on real-world data never get a Likely AI / Likely human verdict.
 # Voice v1 (AASIST, ASVspoof 2019 studio audio) scored a real TED talk 0.92-1.00 "AI" and swung with volume, so it is
-# only a fallback. Voice v2 (voice_ssl.py, reports/voice_training.md) passes held-out speakers (AUC 0.99+), but through
-# this laptop's real speaker chain (loopback) it swung from AUC 0.69 to 0.96 between two sessions and called 23-55% of
-# real people AI at 0.5, so it shows its score but gives no verdict.
+# only a fallback. Voice v2 (voice_ssl.py, reports/voice_training.md), trained with clean recordings made through this
+# laptop's speakers (Audio Enhancements off): on fresh held-out clips played the same way, AUC 0.991, 2% of real
+# voices called AI, 16% of AI voices missed. It gives verdicts when its head is present.
 def _voice_v2():
     import os
 
@@ -21,8 +21,8 @@ def _voice_v2():
     return os.path.exists(HEAD)
 
 
-UNVALIDATED = {"voice": "No verdict: through laptop speakers the voice model calls too many real people AI (see reports)"
-               if _voice_v2() else "No verdict: the voice model is not yet validated on real-world audio (it rated a real TED talk as AI)"}
+UNVALIDATED = {} if _voice_v2() else {
+    "voice": "No verdict: the voice model is not yet validated on real-world audio (it rated a real TED talk as AI)"}
 BLACK = "Region is black: protected (DRM) video cannot be analysed. No result."
 
 

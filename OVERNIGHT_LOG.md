@@ -4,15 +4,24 @@ You asked: "train, test from the internet", build working audio and video models
 `DATASET_APPROVED.txt` was **not** created and `evaluate.py` still refuses to run. Each training script cites your chat
 instruction in its header instead.
 
+## Update (23 Dec, afternoon): audio fixed
+Rushi spotted YouTube still playing in the in-app browser pane, left over from the TED test. Loopback captures all
+system audio, so the overnight speaker recordings had it mixed in (TEST 1: 100% of clips, training: 38%, TEST 2: 67%).
+The "unstable speaker chain" conclusion was wrong. Those sets are quarantined in `train_data/contaminated_youtube/`.
+The recorder now checks for silence before every clip and refuses to record over other sound. Audio Enhancements for
+the speakers were turned off (with Rushi's OK). Clean recordings: 800 training clips, two 300-clip test sets.
+The model trained with them scores AUC 0.991 on the fresh test set, 2% of real voices called AI, 16% of AI missed.
+Audio verdicts are back on.
+
 ## Result (morning of 23 Dec)
 All four modes were retrained on internet data and pushed. Text, image and video v2 beat v1 on every test set.
-Audio still gives **no verdict**: through the real speakers it was unstable between sessions (README "Honest status").
+Audio verdicts were withheld at that point (superseded by the update above).
 
 ## Your next actions
 1. Try the app on a few real and AI videos, images, texts and voices you choose (not the ones used tonight).
 2. Gate A is still yours: `python tools/approve_dataset.py` when you are happy with the data.
-3. Audio verdicts need a capture path without Windows audio effects (or "Audio Enhancements" turned off for the
-   speakers in Windows Sound settings) and a new real-speaker test. Your call: it changes a system setting.
+3. Audio Enhancements for your speakers are now Off (Settings > System > Sound > Speakers). Turn them back on if you
+   prefer the sound, but the audio detector was validated with them off.
 4. The image sets are non-commercial (CC BY-NC): fine for coursework only.
 
 ## Decisions taken for you

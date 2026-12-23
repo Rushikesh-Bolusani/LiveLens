@@ -192,7 +192,8 @@ def main_train():
     grp = np.array([m["ds"] + ":" + m["group"] for m in meta])
     sp = np.array([split_of(g) for g in grp])
     gen = np.array([m["gen"] for m in meta])
-    lb, lbt, lb2 = loopback_set(), loopback_set("loopback_train"), loopback_set("loopback_test2")
+    # clean recordings, Audio Enhancements off (the overnight sets had a YouTube tab mixed in: train_data/contaminated_youtube)
+    lb, lbt, lb2 = loopback_set("loopback_test_clean_noenh"), loopback_set("loopback_train_clean_noenh"), loopback_set("loopback_test2_clean_noenh")
     if lbt is not None:  # real-chain train recordings: 15% of their groups become a real-chain DEV set for model choice
         lbt_dev = np.array([split_of(g + "#lbdev", test=0.0, dev=0.15) == "dev" for g in lbt[3]])  # salted: all are train-split groups
         assert len(set(lbt[1][lbt_dev])) == 2 and len(set(lbt[1][~lbt_dev])) == 2, "real-chain dev/train need both classes"
@@ -202,7 +203,9 @@ def main_train():
            "'+aug' = trained on clean clips plus one simulated playback-chain copy of each (EQ, resampling, low-pass, "
            "compression, noise). 'Real loopback' = held-out test clips played through this laptop's speakers and "
            "recorded back, the path the app uses ('+real-chain' also trains on such recordings of TRAIN-split clips, 4x "
-           "weighted; the shipped model is chosen by EER on a real-chain DEV set). Threshold 0.5 for FPR/FNR; EER is threshold-free.", "",
+           "weighted; the shipped model is chosen by EER on a real-chain DEV set, ties broken by fewer real voices called AI there). "
+           "All real-speaker sets were recorded with Windows Audio Enhancements off and a silence check before every clip; "
+           "the 22-23 Dec sets had a forgotten YouTube tab mixed in and are not used. Threshold 0.5 for FPR/FNR; EER is threshold-free.", "",
            "| Model | Test set | n | AUC [95% CI, by group] | EER | FPR (real called AI) | FNR (AI missed) |", "|---|---|---|---|---|---|---|"]
     m = lambda d, s: (ds == d if d != "all" else ds != "") & (sp == s)
     both = lambda k: (np.concatenate([X[k], Xa[k]]), np.concatenate([y[k], y[k]])) if Xa is not None else (X[k], y[k])
@@ -235,10 +238,20 @@ def main_train():
         out += ["", f"Choice override: **{name}** was picked after TEST 1 was seen (the dev-set rule picked a model with "
                 "far worse TEST 1; the real-chain dev set has only 37 AI clips). TEST 2 was recorded afterwards and is the clean number."]
     elif lbt is not None:  # choose on the real-chain dev set (Rule 3), never on test
-        name = min(models, key=lambda k: eer(lbt[1][lbt_dev], predict(models[k][0], lbt[0][lbt_dev])))
+        sd = {k: predict(models[k][0], lbt[0][lbt_dev]) for k in models}  # ties (tiny dev set): fewer real voices called AI
+        name = min(models, key=lambda k: (eer(lbt[1][lbt_dev], sd[k]), np.mean(sd[k][lbt[1][lbt_dev] == 0] > 0.5)))
     else:
         name = "+aug" if "+aug" in models else "clean"
     h, dev_eer = models[name]
+    th = 0.5
+    if lbt is not None:  # threshold: lowest one that calls <= 5% of real voices AI on the real-speaker DEV set
+        sd, yd = predict(h, lbt[0][lbt_dev]), lbt[1][lbt_dev]
+        th = float(min([t for t in np.arange(0.5, 0.999, 0.005) if np.mean(sd[yd == 0] > t) <= 0.05], default=0.995))
+        out += ["", f"Threshold {th:.3f} (real-speaker dev: <= 5% of real voices called AI)."]
+        if lb is not None:
+            st = predict(h, lb[0])
+            out.append(f"Real-speaker TEST at that threshold: real called AI {np.mean(st[lb[1] == 0] > th):.1%}, "
+                       f"AI missed {np.mean(st[lb[1] == 1] <= th):.1%}.")
     s = predict(h, X)
     out += ["", f"Shipped model: **{name}** (dev EER {dev_eer:.1%}). Clips train/dev/test: {int(tr.sum())}/{int(dv.sum())}/{int(te.sum())}.",
             "", "## Shipped model, held-out test, per source (share called AI at 0.5)", "", "| Source | n | called AI |", "|---|---|---|"]
@@ -249,7 +262,7 @@ def main_train():
     out += ["", "Layer weights (top 5): " + ", ".join(f"L{i} {w[i]:.2f}" for i in np.argsort(-w)[:5])]
     os.makedirs(os.path.dirname(V.HEAD), exist_ok=True)
     torch.save({"config": {"layers": 25, "dim": 1024, "hidden": 256, "drop": 0.3}, "state": h.state_dict(),
-                "encoder": V.ENCODER, "revision": V.REVISION, "trained_on": name}, V.HEAD)
+                "encoder": V.ENCODER, "revision": V.REVISION, "trained_on": name, "threshold": th}, V.HEAD)
     open(REPORT, "w", encoding="utf-8").write("\n".join(out) + "\n")
     print("\n".join(out))
 

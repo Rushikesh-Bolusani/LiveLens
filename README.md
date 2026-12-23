@@ -44,11 +44,12 @@ the app falls back to the v1 model.
 - **Video** ([report](reports/video_training.md)): real videos called AI 4.4%; never-seen generators caught 98-100%
   (Sora, Kling, Luma, Gen-3, Pika, Vidu) and 60-93% for the newest (Sora 2, Veo 3.1, Seedance 2.0). Real stage
   footage (a TED talk) can still score high on single frames.
-- **Audio** ([report](reports/voice_training.md)): **shows a score but gives no verdict.** On clean held-out audio
-  AUC is 0.99+, and the real TED talk that the old model called 92-100% AI scores 0.2-2%. But played through this
-  laptop's speakers and recorded back (how the app hears sound), AUC was 0.69 one evening and 0.96 the next, and at the
-  0.5 threshold 23-55% of real people were called AI. The Windows audio chain is not stable enough to give verdicts.
-- Video verdicts therefore use the frames only; the audio score is shown but not counted.
+- **Audio** ([report](reports/voice_training.md)): on clean held-out audio AUC is 0.99+, and the real TED talk that the
+  old model called 92-100% AI scores 0.2-2%. Through this laptop's speakers (Windows **Audio Enhancements off**,
+  recorded back the way the app hears sound), on 300 fresh held-out clips: AUC 0.991, 2% of real voices called AI,
+  16% of AI voices missed. Validated on this one laptop only: other speakers or audio effects may shift the scores.
+  If audio results look wrong, turn off Audio Enhancements for your speakers (Settings > System > Sound > Speakers).
+- Video verdicts combine the frame score with the audio score.
 - The training numbers above come from Rushi's chat instruction to "train, test from the internet". The formal
   evaluation (Gate A, below) has **not** been run, and thresholds and the 40-60% "Uncertain" band are still untuned.
 - Protected video (Netflix and similar) captures as black; LiveLens then refuses to judge.

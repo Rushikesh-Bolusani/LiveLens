@@ -90,6 +90,8 @@ def head():
         ck = torch.load(HEAD, map_location="cpu")
         _head = Head(**ck["config"])
         _head.load_state_dict(ck["state"])
+        th = ck.get("threshold", 0.5)  # calibrated on real-speaker dev recordings: shift it to 0.5 so the app's bands apply
+        _head.mlp[-1].bias.data -= float(np.log(th / (1 - th)))
         _head.eval()
     return _head
 
