@@ -70,3 +70,22 @@ def test_verbs_match_the_medium():
     page = (UI / "overlay.html").read_text(encoding="utf-8")
     for mode in ("voice", "video"):  # the page's button text must agree with the Python helper
         assert f'{mode}: "{C.live_button(mode)}"' in page
+
+
+def test_adjust_box_orders_clamps_and_rejects_tiny():
+    assert C.adjust_box((300, 200, 100, 50), (1920, 1080)) == (100, 50, 300, 200)  # dragged past the opposite edge
+    assert C.adjust_box((-40, -5, 2500, 1200), (1920, 1080)) == (0, 0, 1920, 1080)
+    assert C.adjust_box((100, 100, 110, 400), (1920, 1080)) is None
+
+
+def test_auto_mode_short_text_motion_and_photos():
+    from PIL import Image
+    import numpy as np
+
+    page = Image.new("RGB", (400, 100), "white")
+    photo = Image.fromarray(np.random.default_rng(0).integers(0, 255, (100, 400, 3), dtype=np.uint8))
+    assert C.auto_mode("Meeting moved to 4 pm tomorrow please bring sheets", page) == "text"  # short text on a page
+    assert C.auto_mode("WHEN THE WIFI COMES", photo) == "image"  # a meme caption on a picture
+    assert C.auto_mode("anything", photo, motion=True) == "video"
+    still = np.zeros((50, 50, 3), np.uint8); caret = still.copy(); caret[10:30, 20] = 255
+    assert not C.moving(still, caret) and C.moving(still, np.full_like(still, 90))

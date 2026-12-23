@@ -9,7 +9,9 @@ A GRIET Data Science project by Bolusani Rushikesh.
 
 ## How it works
 1. Press **Ctrl+Alt+L**, or click the floating **Circle to check** pill. The screen freezes.
-2. Circle or tap what you want checked. Auto mode picks text or image for you; you can also pick
+2. Circle or tap what you want checked. Drag the white corner brackets or any edge of the box to adjust the area;
+   it re-checks when you let go. Auto mode picks for you: moving pixels are **video**, readable text is **text**
+   (under 40 words it says so rather than guessing), anything else is an **image**. You can also pick
    **Text / Image / Video / Audio** yourself.
 3. You get an AI-likelihood score and a verdict: **Likely AI / Uncertain / Likely human**.
 4. **Watch live** (text, image), **Watch & listen live** (video) or **Listen live** (audio) keeps checking every
@@ -38,6 +40,7 @@ the app falls back to the v1 model.
 - **Text** ([report](reports/text_training.md)): AUC 0.98 on held-out RAID, 0.975 after real Tesseract OCR, 0.97 on
   2024 GPT-4o / Llama-3 text it never saw (the v1 model: 0.71 / 0.69 / 0.80). Weak on the newest models (it caught
   1 of 12 Claude Opus 5 passages) and on homoglyph tricks; about 1 in 9 human passages from new sources is called AI.
+  Very famous text can look AI-written to it: the opening of *A Tale of Two Cities* scored 92% AI in an app test.
 - **Image** ([report](reports/image_training.md)): AUC 0.95 on unseen 2025-26 generators (gpt-image-2, Midjourney 7,
   ...) at screenshot quality, false positives 11% (v1: 0.73, 37%). Weak: high-resolution real photos (29% called AI)
   and old GAN images.

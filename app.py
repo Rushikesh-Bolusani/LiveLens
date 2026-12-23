@@ -15,7 +15,7 @@ import webview
 from PIL import Image
 
 import capture  # noqa: F401  (DPI awareness before any window exists)
-from circle import LIMITS, auto_mode, live_verb, parse_result, register_hotkey, select_box
+from circle import LIMITS, adjust_box, auto_mode, moving, live_verb, parse_result, register_hotkey, select_box
 from livelens import Monitor, default_grab, default_scorers, ocr, spectrogram, warm_up
 from scoring import UNCERTAIN
 
@@ -100,12 +100,15 @@ class Api:
             return
         self._opening = True
         try:
-            for w in (self._launcher, self._pill):
+            for w in (self._launcher, self._pill, self._ov):  # the overlay too: re-opening must not capture itself
                 w.hide()
             time.sleep(0.25)  # let the windows disappear so they are not in the screenshot
             with mss.MSS() as s:
                 g = s.grab(self._mon)
+                time.sleep(0.25)  # a second grab: what changed in between is moving (video), for the Auto chip
+                g2 = s.grab(self._mon)
             self._shot, self._crop, self._box = Image.frombytes("RGB", g.size, g.bgra, "raw", "BGRX"), None, None
+            self._shot2 = Image.frombytes("RGB", g2.size, g2.bgra, "raw", "BGRX")
             self._ov.evaluate_js(f"start({json.dumps(data_url(self._shot))}, {json.dumps(LIMITS)})")
             self._fit_overlay()  # after the grab: resizing makes the window visible
             self._ov.show()
@@ -120,6 +123,14 @@ class Api:
         self._box, self._crop = box, self._shot.crop(box)
         return [v / dpr for v in box]
 
+    def resize(self, box, dpr):
+        """Selection box after dragging its edges (CSS pixels) -> clamped box in CSS pixels (None if too small)."""
+        b = adjust_box([v * dpr for v in box], self._shot.size)
+        if b is None:
+            return None
+        self._box, self._crop = b, self._shot.crop(b)
+        return [v / dpr for v in b]
+
     def check(self, mode):
         crop = self._crop
         if crop is None and mode != "voice":
@@ -128,7 +139,8 @@ class Api:
             m = mode
             if m == "auto":
                 self._stage("Reading the selection…")
-                m = auto_mode(ocr(crop))
+                motion = moving(crop, self._shot2.crop(self._box))
+                m = auto_mode("" if motion else ocr(crop), crop, motion)
             scorers = self._ready(m, self._stage)
             from audio_capture import record
 
@@ -145,7 +157,8 @@ class Api:
             r = parse_result(*mon.step(), used=m if mode == "auto" else None)
             if mon.last_audio is not None and mon.last_audio[0] is not None:
                 r["spec"] = data_url(spectrogram(*mon.last_audio, size=(1280, 128)), "PNG")
-            if m in ("voice", "video") and r["p"] is not None:
+            heard = mon.last_audio is not None and mon.last_audio[0] is not None
+            if m in ("voice", "video") and r["p"] is not None and heard:  # the speech caveat only when sound was judged
                 r["detail"] = " ".join(s for s in (r["detail"], AUDIO_NOTE) if s)
             return r
         except Exception as e:  # missing model, no OCR program, no audio device
@@ -161,7 +174,7 @@ class Api:
     def close(self):
         self._ov.evaluate_js("document.getElementById('shot').removeAttribute('src')")
         self._ov.hide()
-        self._shot = self._crop = None  # drop the capture (Rule 5: nothing kept)
+        self._shot = self._shot2 = self._crop = None  # drop the captures (Rule 5: nothing kept)
         (self._pill if self._live else self._launcher).show()
 
     # ---------- live
@@ -171,7 +184,7 @@ class Api:
             l, t, r, b = self._box
             region = {"left": self._mon["left"] + l, "top": self._mon["top"] + t, "width": r - l, "height": b - t}
         if mode == "auto":
-            mode = auto_mode(ocr(self._crop)) if self._crop is not None else "image"
+            mode = auto_mode(ocr(self._crop), self._crop, moving(self._crop, self._shot2.crop(self._box))) if self._crop is not None else "image"
         if region is None and mode != "voice":
             return
         self.close_live(show_launcher=False)

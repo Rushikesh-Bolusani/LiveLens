@@ -40,6 +40,13 @@ def select_box(points, size, tap_px=12):
     return tap_box(*points[0], size) if moved < tap_px else stroke_box(points, size=size)
 
 
+def adjust_box(box, size, min_px=24):
+    """A box the user resized by dragging its edges (screen pixels): ordered, inside the screen, at least min_px."""
+    l, r = sorted((max(0, min(size[0], round(box[0]))), max(0, min(size[0], round(box[2])))))
+    t, b = sorted((max(0, min(size[1], round(box[1]))), max(0, min(size[1], round(box[3])))))
+    return None if r - l < min_px or b - t < min_px else (l, t, r, b)
+
+
 def live_verb(mode):
     """The right verb per medium: images and text are watched, audio is listened to, video is both."""
     return {"voice": "Listening", "video": "Watching & listening"}.get(mode, "Watching")
@@ -49,9 +56,32 @@ def live_button(mode):
     return {"voice": "Listen live", "video": "Watch & listen live"}.get(mode, "Watch live")
 
 
-def auto_mode(text):
-    """Auto chip: enough readable words means check it as text, otherwise as an image."""
-    return "text" if len(text.split()) >= MIN_WORDS else "image"
+def moving(a, b, level=12, share=0.02):
+    """True when two grabs of the same region differ: a playing video or animation, not a blinking caret."""
+    import numpy as np
+
+    d = np.abs(np.asarray(a, dtype=np.int16) - np.asarray(b, dtype=np.int16)).max(-1)
+    return float(np.mean(d > level)) > share
+
+
+def flat_share(img):
+    """Share of pixels in the most common colour: high for text on a page, low for photos and art."""
+    import numpy as np
+
+    q = np.asarray(img.convert("RGB").resize((160, 160)))[..., :3] // 16
+    _, n = np.unique(q.reshape(-1, 3), axis=0, return_counts=True)
+    return float(n.max() / n.sum())
+
+
+def auto_mode(text, img=None, motion=False):
+    """Auto chip: moving pixels are video; enough words, or a few words on a flat page, are text; else an image.
+    Short text goes to the text check (which says it is too short) instead of being scored as a picture."""
+    words = len(text.split())
+    if motion:
+        return "video"
+    if words >= MIN_WORDS or (words >= 5 and img is not None and flat_share(img) >= 0.6):
+        return "text"
+    return "image"
 
 
 def parse_result(p, text, used=None):

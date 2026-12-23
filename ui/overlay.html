@@ -9,7 +9,7 @@
   #stage { position: absolute; inset: 0; transition: transform var(--t-enter) var(--ease); }
   #shot { position: absolute; inset: 0; width: 100%; height: 100%; }
   #dim { position: absolute; inset: 0; background: rgba(8, 8, 12, .58); transition: opacity var(--t-state) var(--ease); }
-  #ink { position: absolute; inset: 0; width: 100%; height: 100%; transition: opacity 400ms var(--ease); }
+  #ink { position: absolute; inset: 0; width: 100%; height: 100%; transition: opacity 400ms var(--ease); pointer-events: none; }
   /* selection: a lit, rounded window cut out of the dim layer */
   #sel { position: absolute; display: none; border-radius: 20px; box-shadow: 0 0 0 200vmax rgba(8, 8, 12, .58);
     transition: left var(--t-enter) var(--ease), top var(--t-enter) var(--ease), width var(--t-enter) var(--ease),
@@ -27,6 +27,17 @@
   .br.bl { left: -2px; bottom: -2px; border-width: 0 0 4px 4px; border-bottom-left-radius: 22px; }
   .br.brr { right: -2px; bottom: -2px; border-width: 0 4px 4px 0; border-bottom-right-radius: 22px; }
   #brk { position: absolute; display: none; pointer-events: none; transition: inherit; }
+  /* drag handles: the corner brackets and the four edges resize the selection after circling */
+  #brk .hd { position: absolute; pointer-events: auto; }
+  .hd[data-h=n], .hd[data-h=s] { left: 28px; right: 28px; height: 18px; cursor: ns-resize; }
+  .hd[data-h=n] { top: -9px; } .hd[data-h=s] { bottom: -9px; }
+  .hd[data-h=w], .hd[data-h=e] { top: 28px; bottom: 28px; width: 18px; cursor: ew-resize; }
+  .hd[data-h=w] { left: -9px; } .hd[data-h=e] { right: -9px; }
+  .hd[data-h=nw], .hd[data-h=ne], .hd[data-h=sw], .hd[data-h=se] { width: 40px; height: 40px; }
+  .hd[data-h=nw] { left: -14px; top: -14px; cursor: nwse-resize; } .hd[data-h=se] { right: -14px; bottom: -14px; cursor: nwse-resize; }
+  .hd[data-h=ne] { right: -14px; top: -14px; cursor: nesw-resize; } .hd[data-h=sw] { left: -14px; bottom: -14px; cursor: nesw-resize; }
+  #brk:hover .br, #brk.drag .br { border-color: #fff; filter: drop-shadow(0 0 10px rgba(139, 108, 255, .9)); }
+  #sel.drag, #brk.drag { transition: none; }
 
   .edge-glow { transition: opacity 600ms var(--ease); }
   .edge-glow.off { opacity: 0; }
@@ -91,7 +102,9 @@
   <img id="shot" alt="">
   <div id="dim"></div>
   <div id="sel"><img alt=""></div>
-  <div id="brk"><i class="br tl"></i><i class="br tr"></i><i class="br bl"></i><i class="br brr"></i></div>
+  <div id="brk"><i class="br tl"></i><i class="br tr"></i><i class="br bl"></i><i class="br brr"></i>
+    <i class="hd" data-h="n" title="Drag to adjust"></i><i class="hd" data-h="s" title="Drag to adjust"></i><i class="hd" data-h="w" title="Drag to adjust"></i><i class="hd" data-h="e" title="Drag to adjust"></i>
+    <i class="hd" data-h="nw" title="Drag to adjust"></i><i class="hd" data-h="ne" title="Drag to adjust"></i><i class="hd" data-h="sw" title="Drag to adjust"></i><i class="hd" data-h="se" title="Drag to adjust"></i></div>
 </div>
 <canvas id="ink"></canvas>
 <div class="edge-glow" id="glow"><span><i></i></span><span><i></i></span><span><i></i></span></div>
@@ -185,14 +198,33 @@ function seg(x0, y0, x1, y1) {
   }
   ctx.globalAlpha = 1; ctx.shadowBlur = 0;
 }
+let resizing = null;  // dragging an edge or corner of the selection
 addEventListener("pointerdown", e => {
+  const h = e.target.closest(".hd");
+  if (e.button === 0 && h && box) {
+    resizing = { h: h.dataset.h, x: e.clientX, y: e.clientY, b: box.slice() };
+    $("#sel").classList.add("drag"); $("#brk").classList.add("drag"); return;
+  }
   if (e.button !== 0 || e.target.closest("#sheet, #close, #hint")) return;
   drawing = true; points = [[e.clientX, e.clientY]]; lastLen = 0; clearInk(); $("#hint").classList.add("gone");
 });
 addEventListener("pointermove", e => {
+  if (resizing) {
+    const { h, x, y, b } = resizing, dx = e.clientX - x, dy = e.clientY - y, nb = b.slice();
+    if (h.includes("w")) nb[0] += dx; if (h.includes("e")) nb[2] += dx;
+    if (h.includes("n")) nb[1] += dy; if (h.includes("s")) nb[3] += dy;
+    return place(nb);
+  }
   if (!drawing) return; const [x0, y0] = points[points.length - 1]; points.push([e.clientX, e.clientY]); seg(x0, y0, e.clientX, e.clientY);
 });
 addEventListener("pointerup", async e => {
+  if (resizing) {
+    const old = resizing.b; resizing = null;
+    $("#sel").classList.remove("drag"); $("#brk").classList.remove("drag");
+    const b = await api().resize(box, dpr());
+    if (!b) return showBox(old);
+    showBox(b); openSheet(); check(); return;
+  }
   if (!drawing) return; drawing = false;
   const pts = points.map(([x, y]) => [x, y + shift]);  // page coordinates of the frozen screen
   ink.style.opacity = 0;
@@ -202,6 +234,11 @@ addEventListener("pointerup", async e => {
 });
 
 // ---- selection + sheet
+function place([l, t, r, b]) {  // draw the box while dragging (may be unordered: normalised for display)
+  box = [l, t, r, b];
+  const [x0, x1] = [l, r].sort((p, q) => p - q), [y0, y1] = [t, b].sort((p, q) => p - q);
+  for (const el of [$("#sel"), $("#brk")]) Object.assign(el.style, { left: x0 + "px", top: y0 + "px", width: (x1 - x0) + "px", height: (y1 - y0) + "px" });
+}
 function showBox([l, t, r, b]) {
   box = [l, t, r, b];
   for (const el of [$("#sel"), $("#brk")]) Object.assign(el.style, { display: "block", left: l + "px", top: t + "px", width: (r - l) + "px", height: (b - t) + "px" });
