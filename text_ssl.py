@@ -19,6 +19,7 @@ MAX_TOKENS = 512
 MODELS = os.path.join(os.path.dirname(__file__), "models")
 HEAD = os.path.join(MODELS, "text_head.pt")
 _enc, _head = {}, None
+_use_slim = True  # models/<name>-slim (tools/slim_models.py): float16, same scores on GPU
 
 
 def normalise(text):
@@ -42,12 +43,13 @@ def encoder(name):
     if name not in _enc:
         from transformers import AutoModel, AutoTokenizer
 
-        path = fetch_encoder(name)
+        slim = os.path.join(MODELS, name + "-slim")
+        path = slim if _use_slim and os.path.exists(os.path.join(slim, "config.json")) else fetch_encoder(name)
         tok = AutoTokenizer.from_pretrained(path)
         if tok.pad_token is None:
             tok.pad_token = tok.eos_token
         dtype = torch.float16 if device() == "cuda" else torch.float32
-        _enc[name] = tok, AutoModel.from_pretrained(path, torch_dtype=dtype).eval().to(device())
+        _enc[name] = tok, AutoModel.from_pretrained(path, dtype=dtype).eval().to(device())
     return _enc[name]
 
 

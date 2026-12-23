@@ -11,8 +11,16 @@ from PIL import Image
 ENCODER, REVISION = "openai/clip-vit-large-patch14", "32bd64288804d66eefd0ccbe215aa642df71cc41"
 MODELS = os.path.join(os.path.dirname(__file__), "models")
 HEAD = os.path.join(MODELS, "frame_head.pt")  # small, in git
-LOCAL = os.path.join(MODELS, "clip-vit-large-patch14")  # 1.7 GB, git-ignored
+LOCAL = FULL = os.path.join(MODELS, "clip-vit-large-patch14")  # 1.7 GB, git-ignored
 _enc = _proc = _head = None
+_use_slim = True  # models/<name>-slim (tools/slim_models.py): float16, only the weights used; same scores on GPU
+
+
+def model_path():
+    slim = FULL + "-slim"
+    return slim if _use_slim and os.path.exists(os.path.join(slim, "config.json")) else fetch_encoder()
+
+
 
 
 def device():
@@ -33,8 +41,10 @@ def encoder():
     if _enc is None:
         from transformers import CLIPImageProcessor, CLIPVisionModelWithProjection
 
-        _proc = CLIPImageProcessor.from_pretrained(fetch_encoder())
-        _enc = CLIPVisionModelWithProjection.from_pretrained(LOCAL).eval().to(device())
+        path = model_path()
+        _proc = CLIPImageProcessor.from_pretrained(path)
+        dtype = torch.float16 if device() == "cuda" else torch.float32
+        _enc = CLIPVisionModelWithProjection.from_pretrained(path, dtype=dtype).eval().to(device())
         if device() == "cuda":
             _enc = _enc.half()
     return _enc, _proc

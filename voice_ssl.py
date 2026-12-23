@@ -12,8 +12,16 @@ SR, WIN = 16000, 64000  # 4 s windows
 TARGET_RMS = 0.05  # loudness normalisation: the score must not depend on playback volume
 MODELS = os.path.join(os.path.dirname(__file__), "models")
 HEAD = os.path.join(MODELS, "voice_head.pt")  # small, in git
-LOCAL = os.path.join(MODELS, "wav2vec2-xls-r-300m")  # 1.2 GB, git-ignored; fetched by fetch_encoder()
+LOCAL = FULL = os.path.join(MODELS, "wav2vec2-xls-r-300m")  # 1.2 GB, git-ignored; fetched by fetch_encoder()
 _enc = None
+_use_slim = True  # models/<name>-slim (tools/slim_models.py): float16, only the weights used; same scores on GPU
+
+
+def model_path():
+    slim = FULL + "-slim"
+    return slim if _use_slim and os.path.exists(os.path.join(slim, "config.json")) else fetch_encoder()
+
+
 
 
 def device():
@@ -25,7 +33,8 @@ def encoder():
     if _enc is None:
         from transformers import Wav2Vec2Model
 
-        _enc = Wav2Vec2Model.from_pretrained(fetch_encoder()).eval().to(device())
+        dtype = torch.float16 if device() == "cuda" else torch.float32
+        _enc = Wav2Vec2Model.from_pretrained(model_path(), dtype=dtype).eval().to(device())
         if device() == "cuda":
             _enc = _enc.half()
     return _enc
