@@ -1,0 +1,72 @@
+LiveLens 1.0.0 - licences and attributions
+=============================================
+
+LiveLens (c) Bolusani Rushikesh. The repository has no LICENSE file yet, so no open-source
+licence is granted for the LiveLens code itself. [TO DECIDE before sharing]
+
+LiveLens estimates whether text, images, video or voice were made by AI. Its scores are
+estimates and can be wrong; do not rely on them alone.
+
+NON-COMMERCIAL NOTICE: the image detector head (models/image_head.pt) was trained on
+OpenFake, which is licensed CC BY-NC 4.0. Do not use this build commercially.
+
+
+Pretrained models shipped (frozen encoders, float16 copies)
+-----------------------------------------------------------
+- CLIP ViT-L/14 - OpenAI - MIT
+  https://huggingface.co/openai/clip-vit-large-patch14 (commit 32bd6428)
+  Licence from https://github.com/openai/CLIP (the HF card has no licence field).
+- wav2vec2 XLS-R 300M - Meta AI - Apache-2.0
+  https://huggingface.co/facebook/wav2vec2-xls-r-300m (commit 1a640f32)
+- RoBERTa-large - Facebook AI - MIT
+  https://huggingface.co/FacebookAI/roberta-large (commit 722cf37b)
+- AASIST / AASIST-L (code and weights) - Copyright (c) 2021-present NAVER Corp. - MIT
+  https://github.com/clovaai/aasist (commit a04c9863); full text in
+  _internal/third_party/aasist/LICENSE and NOTICE. Weights trained on ASVspoof 2019 LA.
+  The NOTICE also lists RawNet2 / RawNet code (MIT) and a t-DCF metrics package
+  (CC BY-NC-SA 4.0); the t-DCF code is not included in LiveLens.
+
+
+Detector heads trained for LiveLens, and their training data
+-------------------------------------------------------------
+- Text head (models/text_head.pt): trained on RAID - MIT
+  liamdugan/raid, https://huggingface.co/datasets/liamdugan/raid (commit 865cac74)
+- Image head (models/image_head.pt): trained on OpenFake - CC BY-NC 4.0
+  ComplexDataLab/OpenFake, https://huggingface.co/datasets/ComplexDataLab/OpenFake (commit d55c35d7)
+- Video frame head (models/frame_head.pt): trained on
+  GenVideo-50k (shards 0-11) - MIT
+    https://huggingface.co/datasets/sshaiton/GenVideo-50k-shard (commit 09c58bfe)
+  GenBuster-Bench ("id" split) - MIT
+    https://huggingface.co/datasets/l8cv/GenBuster-Bench (commit 68e41ab5)
+- Voice head (models/voice_head.pt): trained on
+  In-the-Wild (Mueller et al. 2022) - Apache-2.0 (this packaging)
+    https://huggingface.co/datasets/SpeechAntiSpoofingBenchmarks/InTheWild
+    The original release (mueller91/In-The-Wild) is listed as CC BY-SA 4.0.
+  deepfake-audio-detection by Gary Stafford - CC BY 4.0
+    https://huggingface.co/datasets/garystafford/deepfake-audio-detection
+  plus the author's own speaker-loopback recordings of these clips.
+
+Datasets used only to test (not used to train anything shipped): HAP-E
+(browndw/human-ai-parallel-corpus, MIT), textsightai/ai-text-detection-benchmark-2026
+(CC BY-SA 4.0), TheKernel01/Tiny-GenImage (CC BY-NC-SA 4.0).
+
+
+Bundled program
+---------------
+- Tesseract OCR 5.4.0 (UB Mannheim Windows build) - Apache-2.0
+  https://github.com/tesseract-ocr/tesseract ; build: https://github.com/UB-Mannheim/tesseract/wiki
+  Full text: tesseract/LICENSE.txt. eng.traineddata from tesseract-ocr/tessdata (Apache-2.0).
+  Its DLLs carry their own permissive licences [NOT VERIFIED one by one]: Leptonica (BSD-2),
+  libarchive (BSD-2), OpenSSL 3 libcrypto (Apache-2.0), zlib, libpng, libjpeg-turbo (IJG/BSD),
+  libtiff, libwebp (BSD-3), OpenJPEG (BSD-2), giflib (MIT), zstd (BSD-3), lz4 (BSD-2),
+  xz/liblzma (0BSD/public domain), bzip2, libdeflate (MIT), LERC (Apache-2.0), libb2 (CC0),
+  expat (MIT), jbigkit (GPL-2.0+ [CHECK]), libiconv (LGPL-2.1+), libstdc++ / libgcc (GPL-3.0
+  with GCC Runtime Library Exception), winpthreads (MIT/BSD).
+
+
+Python runtime and libraries inside _internal/ [NOT VERIFIED one by one]
+------------------------------------------------------------------------
+Python (PSF), PyTorch (BSD-3) with NVIDIA CUDA runtime libraries (NVIDIA CUDA EULA,
+redistributable), Hugging Face transformers / tokenizers (Apache-2.0), pywebview (BSD-3),
+NumPy (BSD-3), Pillow (MIT-CMU), librosa (ISC), soxr (LGPL-2.1+), soundcard (BSD-3),
+mss (MIT), pytesseract (Apache-2.0).
