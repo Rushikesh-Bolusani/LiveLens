@@ -51,7 +51,10 @@ a = Analysis(
     module_collection_mode={"transformers": "py"},
     noarchive=False,
 )
-DROP = ("pywebview-android.jar",)  # Android-only. Keep all win-* runtimes: edgechromium.py looks up all three at import
+DROP = ("pywebview-android.jar",  # Android-only. Keep all win-* runtimes: edgechromium.py looks up all three at import
+        # CUDA libs no torch binary links and LiveLens never uses (multi-GPU solver, profiler, FFTW shim): self-test
+        # scores identical without them. Keep cudnn_adv / nvrtc .alt / curand: they can load on demand on other GPUs.
+        "torch/lib/cusolverMg64_12.dll", "torch/lib/nvperf_host.dll", "torch/lib/cufftw64_12.dll")
 a.datas = [t for t in a.datas if not any(d in t[0].replace("\\", "/") for d in DROP)]
 a.binaries = [t for t in a.binaries if not any(d in t[0].replace("\\", "/") for d in DROP)]
 pyz = PYZ(a.pure)
