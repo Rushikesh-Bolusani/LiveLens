@@ -166,19 +166,57 @@ def extract_genbuster():
     print("gb features", np.load(GB_FEAT, mmap_mode="r").shape)
 
 
+NEW_FEAT, NEW_META = os.path.join(ROOT, "new_video_features.npy"), os.path.join(ROOT, "new_video_meta.json")
+UNSEEN = ("veo", "sora", "kling")  # generator families kept out of training entirely: test only
+
+
+def extract_new():
+    """Round 2 (tools/fetch_new_av.py): Rapidata text-to-video outputs (model in the file name) and AIGVDBench real
+    videos; 4 early frames each + screen-look copies, like GenBuster."""
+    from tools.fetch_new_av import model_of
+
+    rng = random.Random(44)
+    items = []
+    for p in sorted(q for q in glob.glob(os.path.join(ROOT, "rapidata", "pool", "*.mp4")) if not q.endswith(".part.mp4")):
+        gen, prompt = model_of(os.path.basename(p))
+        items.append((p, 1, gen, "rd:" + prompt))  # one prompt's videos from every model share a split
+    for p in sorted(glob.glob(os.path.join(ROOT, "aigvd_real", "*.mp4"))):  # not index.json or *.part
+        items.append((p, 0, "real", "aigvd:" + os.path.basename(p)))
+    feats, meta = [], []
+    for i, (p, y, gen, group) in enumerate(items):
+        fr = early_frames(p)
+        if not fr:
+            continue
+        imgs = fr + [F.screen_like(f, side=rng.choice([360, 480, 720]), quality=rng.randint(50, 90)) for f in fr]
+        feats.append(F.embed(imgs).numpy())
+        sp = "unseen" if gen.startswith(UNSEEN) else split_of(group)
+        for j in range(len(imgs)):
+            meta.append({"vid": "new:" + os.path.relpath(p, ROOT).replace("\\", "/"), "y": y, "gen": gen,
+                         "subset": "rapidata" if y else "aigvd", "split": sp, "view": "orig" if j < len(fr) else "screen"})
+        if i % 200 == 0:
+            print("new", i, len(items), gen, flush=True)
+    np.save(NEW_FEAT, np.concatenate(feats))
+    json.dump(meta, open(NEW_META, "w"))
+    print("new features", np.load(NEW_FEAT, mmap_mode="r").shape)
+
+
 def main_train():
     X, meta = np.load(FEAT), json.load(open(META))
     for m_ in meta:
         m_["subset"] = "genvideo"
     if os.path.exists(GB_FEAT):
         X, meta = np.concatenate([X, np.load(GB_FEAT)]), meta + json.load(open(GB_META))
+    if os.path.exists(NEW_FEAT):
+        X, meta = np.concatenate([X, np.load(NEW_FEAT)]), meta + json.load(open(NEW_META))
     y = np.array([m["y"] for m in meta])
     vid = np.array([m["vid"] for m in meta])
     gen = np.array([m["gen"] for m in meta])
     view = np.array([m["view"] for m in meta])
     sub = np.array([m["subset"] for m in meta])
-    sp = np.array([split_of("genvideo:" + v) for v in vid])
+    sp = np.array([split_of("genvideo:" + v) for v in vid], dtype="U8")  # room for "unseen"
     sp[np.isin(sub, ["ood", "wild"])] = "ood"  # modern generators: never trained on, never used to choose
+    new = np.isin(sub, ["rapidata", "aigvd"])
+    sp[new] = [m.get("split") for m, k in zip(meta, new) if k]  # round 2: own splits; Veo / Sora / Kling = "unseen"
     gv, gb = sub == "genvideo", np.isin(sub, ["id", "ood", "wild"])
     out = ["# Video-frame detector training report", "",
            f"Frozen CLIP ViT-L/14 ({F.REVISION[:8]}) + trained head (`frame_ssl.py`). {FRAMES} frames per video, each also as a "
@@ -190,7 +228,10 @@ def main_train():
            "| Model | Test set | n | AUC | EER | FPR (real called AI) | FNR (AI missed) |", "|---|---|---|---|---|---|---|"]
     models = {"GenVideo only": train_head(X[gv & (sp == "train")], y[gv & (sp == "train")], X[sp == "dev"], y[sp == "dev"])}
     if gb.any():
-        models["GenVideo + GenBuster-id"] = train_head(X[sp == "train"], y[sp == "train"], X[sp == "dev"], y[sp == "dev"])
+        k = (sp == "train") & ~new
+        models["GenVideo + GenBuster-id"] = train_head(X[k], y[k], X[sp == "dev"], y[sp == "dev"])
+    if new.any():  # round 2: + Rapidata generators (not Veo / Sora / Kling) + AIGVDBench real
+        models["+ round 2 (Rapidata, AIGVDBench real)"] = train_head(X[sp == "train"], y[sp == "train"], X[sp == "dev"], y[sp == "dev"])
     scr = view == "screen"
     for name, (h, dev_eer) in models.items():
         s = predict(h, X)
@@ -203,6 +244,12 @@ def main_train():
                 m = scr & (real_te | ((sub == subset) & (y == 1) & (sp != "train") & (sp != "dev")))
                 if (m & (y == 1)).any():
                     out.append(f"| {name} | " + row(f"GenBuster {subset} fakes vs held-out real (videos)", *per_video(m, s, vid, y))[2:])
+        if new.any():
+            real_new = (sub == "aigvd") & (sp == "test")
+            m = scr & (real_new | ((sub == "rapidata") & (sp == "unseen")))
+            out.append(f"| {name} | " + row("**unseen Veo / Sora / Kling vs held-out AIGVDBench real** (videos)", *per_video(m, s, vid, y))[2:])
+            m = scr & (real_new | ((sub == "rapidata") & (sp == "test")))
+            out.append(f"| {name} | " + row("Rapidata other generators, held-out prompts vs AIGVDBench real", *per_video(m, s, vid, y))[2:])
         out.append(f"| {name} | dev EER (frames) | | | {dev_eer:.1%} | | |")
     name = min(models, key=lambda k: models[k][1])  # chosen on dev, never on test
     h = models[name][0]
@@ -216,6 +263,12 @@ def main_train():
                 out.append(f"| {subset} | {g} | {len(yy)} | {np.mean(ss > 0.5):.1%} |")
         yy, ss = per_video(gb & (gen == "real") & (sp == "test") & scr, s, vid, y)
         out.append(f"| real | held-out GenBuster real | {len(yy)} | {np.mean(ss > 0.5):.1%} called AI |")
+    if new.any():
+        for g in sorted(set(gen[(sub == "rapidata") & (sp == "unseen")])):
+            yy, ss = per_video((sub == "rapidata") & (gen == g) & scr, s, vid, y)
+            out.append(f"| unseen (Rapidata) | {g} | {len(yy)} | {np.mean(ss > 0.5):.1%} |")
+        yy, ss = per_video((sub == "aigvd") & (sp == "test") & scr, s, vid, y)
+        out.append(f"| real | held-out AIGVDBench real | {len(yy)} | {np.mean(ss > 0.5):.1%} called AI |")
     lg = ["", "## Leave one generator out (GenVideo; trained without it; its videos + held-out real)", "",
           "| Unseen generator | AI videos | caught at 0.5 | AUC vs real |", "|---|---|---|---|"]
     for g in sorted(set(gen[gv]) - {"real"}):
@@ -232,4 +285,4 @@ def main_train():
 
 
 if __name__ == "__main__":
-    {"extract": extract, "extract_genbuster": extract_genbuster, "train": main_train}[sys.argv[1]]()
+    {"extract": extract, "extract_genbuster": extract_genbuster, "extract_new": extract_new, "train": main_train}[sys.argv[1]]()
