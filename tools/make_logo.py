@@ -132,15 +132,20 @@ def logo(on=True):
 
     # ---------- rim: holographic band
     shimmer = np.clip((np.sin(np.radians(ang) * 7 + (d - R) / (0.02 * N)) - 0.1) * 3, 0, 1)  # crisp iridescent facets
-    holo = np.clip(base * (0.62 + 0.30 * shimmer[..., None]), 0, 255)  # deeper colour, less glare  # keep colours saturated
-    across = (d - R) / (W / 2)
-    holo = holo * (0.78 + 0.22 * np.sqrt(np.clip(1 - across ** 2, 0, 1)))[..., None]
+    holo = np.clip(base * (0.70 + 0.30 * shimmer[..., None]), 0, 255)
+    # shade the band as a torus: its tube normal points outward across the band and towards the viewer
+    across = np.clip((d - R) / (W / 2), -1, 1)
+    tz = np.sqrt(1 - across ** 2)
+    rdx, rdy = dx / np.maximum(d, 1), dy / np.maximum(d, 1)
+    tdiff = np.clip(across * (rdx * LIGHT[0] + rdy * LIGHT[1]) + tz * LIGHT[2], 0, 1)[..., None]
+    holo = np.clip(holo * (0.40 + 0.85 * tdiff), 0, 255)
+    paint(rgb("#000000"), np.clip(R - W / 2 - d + 0.5, 0, 1) * np.exp(-(R - W / 2 - d) / (0.025 * N)) * 0.6)  # rim's shadow on the glass
     if on:
         paint(base, blur(ring_a, 0.024 * N) * 0.22 * (1 - ring_a))  # tight outer glow
     paint(grey(holo), ring_a)
     for rr_ in (R - W / 2 + 0.010 * N, R + W / 2 - 0.010 * N):  # neon edge lines
         line = np.clip(0.0055 * N - np.abs(d - rr_) + 0.5, 0, 1)
-        paint(grey(np.clip(base * 0.6 + 80, 0, 255)), line * 0.85)
+        paint(grey(np.clip(base * 0.6 + 80, 0, 255)), line * 0.35)
 
     # neural mesh inside the band: nodes at two radii, linked to their neighbours
     k = 14
