@@ -7,6 +7,8 @@ import os
 import numpy as np
 import torch
 
+from feedback import load_head
+
 ENCODER, REVISION = "facebook/wav2vec2-xls-r-300m", "1a640f32ac3e39899438a2931f9924c02f080a54"  # Apache-2.0
 SR, WIN = 16000, 64000  # 4 s windows
 TARGET_RMS = 0.05  # loudness normalisation: the score must not depend on playback volume
@@ -90,13 +92,13 @@ class Head(torch.nn.Module):
         return self.mlp((torch.softmax(self.w, 0)[None, :, None] * f.float()).sum(1)).squeeze(1)
 
 
-_head = None
+_head = last = None  # last: features scored last, for 'Wrong?' feedback (feedback.take); memory only
 
 
 def head():
     global _head
     if _head is None:
-        ck = torch.load(HEAD, map_location="cpu")
+        ck = load_head(HEAD)  # a refitted head from 'Wrong?' feedback if valid, else shipped
         _head = Head(**ck["config"])
         _head.load_state_dict(ck["state"])
         th = ck.get("threshold", 0.5)  # calibrated on real-speaker dev recordings: shift it to 0.5 so the app's bands apply
@@ -112,5 +114,8 @@ def score_voice(x, sr=SR, min_rms=1e-3):
     x = to_mono16k(x, sr)
     if len(x) == 0 or float(np.sqrt(np.mean(x ** 2))) < min_rms:
         return None
+    global last
+    f = embed(windows(x, max_windows=8))
+    last = f.float().mean(0)  # shortcut: mean over the clip's windows stands for the clip
     with torch.no_grad():
-        return float(torch.sigmoid(head()(embed(windows(x, max_windows=8)))).mean())
+        return float(torch.sigmoid(head()(f)).mean())

@@ -6,9 +6,10 @@ import os
 import torch
 
 import frame_ssl as F
+from feedback import load_head
 
 HEAD = os.path.join(F.MODELS, "image_head.pt")  # small
-_head = None
+_head = last = None  # last: features scored last, for 'Wrong?' feedback (feedback.take); memory only
 
 
 def matched(img):
@@ -27,7 +28,7 @@ def views(img, rng):
 def head():
     global _head
     if _head is None:
-        ck = torch.load(HEAD, map_location="cpu")
+        ck = load_head(HEAD)  # a refitted head from 'Wrong?' feedback if valid, else shipped
         _head = F.Head(**ck["config"])
         _head.load_state_dict(ck["state"])
         _head.eval()
@@ -40,5 +41,8 @@ def available():
 
 def score_image(img):
     """P(AI) for one image (PIL)."""
+    global last
+    f = F.embed([img])
+    last = f[0]
     with torch.no_grad():
-        return float(torch.sigmoid(head()(F.embed([img])))[0])
+        return float(torch.sigmoid(head()(f))[0])

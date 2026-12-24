@@ -8,6 +8,7 @@ import unicodedata
 
 import torch
 
+from feedback import load_head
 from scoring import MIN_WORDS
 from voice_ssl import Head, device  # same head design as voice mode: layer weights + small MLP
 
@@ -19,6 +20,7 @@ MAX_TOKENS = 512
 MODELS = os.path.join(os.path.dirname(__file__), "models")
 HEAD = os.path.join(MODELS, "text_head.pt")
 _enc, _head = {}, None
+last = None  # features scored last, for 'Wrong?' feedback (feedback.take); memory only
 _use_slim = True  # models/<name>-slim (tools/slim_models.py): float16, same scores on GPU
 
 
@@ -67,7 +69,7 @@ def embed(texts, name):
 def head():
     global _head
     if _head is None:
-        ck = torch.load(HEAD, map_location="cpu")
+        ck = load_head(HEAD)  # a refitted head from 'Wrong?' feedback if valid, else shipped
         h = Head(**ck["config"])
         h.load_state_dict(ck["state"])
         _head = h.eval(), ck["encoder_name"]
@@ -83,6 +85,9 @@ def score_text(text):
     """P(AI) for OCR'd text; None when under MIN_WORDS words (too short to judge)."""
     if len(normalise(text).split()) < MIN_WORDS:
         return None
+    global last
     h, name = head()
+    f = embed([text], name)
+    last = f[0]
     with torch.no_grad():
-        return float(torch.sigmoid(h(embed([text], name))))
+        return float(torch.sigmoid(h(f)))

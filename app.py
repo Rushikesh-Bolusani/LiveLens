@@ -16,6 +16,7 @@ import webview
 from PIL import Image
 
 import capture  # noqa: F401  (DPI awareness before any window exists)
+import feedback
 from circle import LIMITS, adjust_box, auto_mode, moving, live_verb, parse_result, register_hotkey, select_box
 from livelens import Monitor, decide_early, default_grab, default_scorers, ocr, spectrogram, warm_up
 from scoring import UNCERTAIN
@@ -76,6 +77,7 @@ class Api:
         self._live, self._stop, self._opening, self._feed = None, threading.Event(), False, None
         self._ov = self._pill = self._launcher = None
         self._on, self._tray, self._placed = True, None, False
+        self._fb = {"ov": None, "pill": None}  # pending 'Wrong?' correction per window: (mode, p, features), memory only
 
     # ---------- helpers
     def _stage(self, text):
@@ -138,7 +140,29 @@ class Api:
         self._box, self._crop = b, self._shot.crop(b)
         return [v / dpr for v in b]
 
+    def _pending(self, where, mode, r):
+        """Keep the features behind result r until the user answers 'Wrong?' or the window closes; r['fb'] = offer it."""
+        feat = feedback.take(mode)
+        self._fb[where] = (mode, r["p"], feat) if r["p"] is not None and feat is not None else None
+        r["fb"] = self._fb[where] is not None
+        return r
+
+    def feedback_consent(self):
+        return feedback.consent()
+
+    def correct(self, label, save, where):
+        """'Wrong?' answer from a page: label 0 = made by a person, 1 = AI-made; save = the one-time consent answer
+        (None once it was given). Returns True when the correction was saved."""
+        if save is not None:
+            feedback.set_consent(save)
+        fb, self._fb[where] = self._fb.get(where), None
+        return bool(fb) and feedback.record(fb[0], fb[1], label, fb[2])
+
     def check(self, mode):
+        r = self._check(mode)
+        return self._pending("ov", r.get("used") or mode, r)
+
+    def _check(self, mode):
         crop = self._crop
         if crop is None and mode != "voice":
             return parse_result(None, "Circle something first.")
@@ -229,6 +253,8 @@ class Api:
         self._ov.evaluate_js("document.getElementById('shot').removeAttribute('src')")
         self._ov.hide()
         self._shot = self._shot2 = self._crop = None  # drop the captures (Rule 5: nothing kept)
+        self._fb["ov"] = None
+        feedback.forget()
         self._pill.show() if self._live else self._show_launcher()
 
     # ---------- live
@@ -271,6 +297,7 @@ class Api:
                 r = parse_result(*mon.step())
             except Exception as e:
                 r = parse_result(None, f"Error: {e}")
+            self._pending("pill", mode, r)
             r["series"] = [q for _, q in mon.timeline][-60:]
             if mon.last_audio is not None:
                 r["spec"] = data_url(spectrogram(*mon.last_audio, size=(360, 52)), "PNG")
@@ -286,6 +313,7 @@ class Api:
     def close_live(self, show_launcher=True):
         self._stop.set()
         self._live = self._monitor = None
+        self._fb["pill"] = None
         self._pill.hide()
         if show_launcher:
             self._show_launcher()
@@ -309,6 +337,8 @@ class Api:
             self._stop_feed()
             self._ov.hide()
             self._shot = self._shot2 = self._crop = None  # Rule 5: nothing kept
+            self._fb["ov"] = None
+            feedback.forget()
             self._launcher.hide()
         self._tray and self._tray.set(self._on)
 
