@@ -44,12 +44,12 @@ def mask(draw_fn):
 def logo(on=True):
     Y, X = np.mgrid[0:N, 0:N] + 0.5
     cx = cy = 0.415 * N
-    R, W = 0.262 * N, 0.098 * N  # ring centre-line radius and band width
+    R, W = 0.262 * N, 0.086 * N  # ring centre-line radius and band width
     dx, dy = X - cx, Y - cy
     d = np.hypot(dx, dy)
 
     tile = Image.new("RGBA", (N, N), (0, 0, 0, 0))
-    ImageDraw.Draw(tile).rounded_rectangle([0, 0, N - 1, N - 1], radius=int(N * 0.23), fill=(13, 12, 18, 255))
+    ImageDraw.Draw(tile).rounded_rectangle([0, 0, N - 1, N - 1], radius=int(N * 0.23), fill=(8, 8, 11, 255))
     img = np.asarray(tile).astype(float)
     inside = img[..., 3:] > 0
 
@@ -136,15 +136,15 @@ def logo(on=True):
 
     # ---------- rim: holographic band
     shimmer = np.clip((np.sin(np.radians(ang) * 7 + (d - R) / (0.02 * N)) - 0.1) * 3, 0, 1)  # crisp iridescent facets
-    holo = np.clip(base * (0.80 + 0.32 * shimmer[..., None]) + 8 * shimmer[..., None], 0, 255)  # keep colours saturated
+    holo = np.clip(base * (0.62 + 0.30 * shimmer[..., None]), 0, 255)  # deeper colour, less glare  # keep colours saturated
     across = (d - R) / (W / 2)
     holo = holo * (0.78 + 0.22 * np.sqrt(np.clip(1 - across ** 2, 0, 1)))[..., None]
     if on:
-        paint(base, blur(ring_a, 0.028 * N) * 0.38 * (1 - ring_a))  # tight outer glow
+        paint(base, blur(ring_a, 0.024 * N) * 0.22 * (1 - ring_a))  # tight outer glow
     paint(grey(holo), ring_a)
     for rr_ in (R - W / 2 + 0.010 * N, R + W / 2 - 0.010 * N):  # neon edge lines
         line = np.clip(0.0055 * N - np.abs(d - rr_) + 0.5, 0, 1)
-        paint(grey(np.clip(base * 0.35 + 175, 0, 255)), line)
+        paint(grey(np.clip(base * 0.6 + 80, 0, 255)), line * 0.85)
 
     # neural mesh inside the band: nodes at two radii, linked to their neighbours
     k = 14
@@ -156,11 +156,11 @@ def logo(on=True):
     links = [(j, (j + 1) % k) for j in range(k)] + [(j, (j + 2) % k) for j in range(0, k, 2)]
     lw = max(2, int(0.0065 * N))
     mesh = mask(lambda dr: [dr.line([nodes[a_], nodes[b_]], fill=255, width=lw) for a_, b_ in links])
-    paint(grey(np.full(3, 255.0)), mesh * ring_a * 0.7)
+    paint(grey(np.full(3, 235.0)), mesh * ring_a * 0.5)
     halo = mask(lambda dr: [dr.ellipse([x - 0.022 * N, y - 0.022 * N, x + 0.022 * N, y + 0.022 * N], fill=255)
                             for x, y in nodes])
     if on:
-        paint(np.full(3, 255.0), blur(halo, 0.006 * N) * 0.4)
+        paint(np.full(3, 255.0), blur(halo, 0.006 * N) * 0.25)
     core = mask(lambda dr: [dr.ellipse([x - 0.010 * N, y - 0.010 * N, x + 0.010 * N, y + 0.010 * N], fill=255)
                             for x, y in nodes])
     paint(np.full(3, 255.0) if on else np.full(3, 170.0), core)
