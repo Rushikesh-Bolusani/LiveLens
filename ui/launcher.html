@@ -9,8 +9,7 @@
   body { display: flex; align-items: center; padding: 0 6px 0 8px; gap: 8px; cursor: pointer;
     background: linear-gradient(var(--surface), var(--surface)) padding-box, var(--grad) border-box; border: 1.5px solid transparent; border-radius: 8px; }  /* matches the Windows 11 window corner */
   body:hover { background: linear-gradient(var(--raised), var(--raised)) padding-box, var(--grad) border-box; }
-  .lens { width: 26px; height: 26px; border-radius: 50%; background: var(--grad-conic); animation: spin 6s linear infinite;
-    -webkit-mask: radial-gradient(circle, transparent 7px, #000 7.5px); mask: radial-gradient(circle, transparent 7px, #000 7.5px); }
+  .lens { width: 26px; height: 26px; border-radius: 6px; }
   .t { font: 600 14px/1 var(--font); }
   .spacer { flex: 1; }
   kbd { font: 600 10.5px/1 var(--font); color: var(--ink-2); padding: 4px 6px; border-radius: 6px; background: var(--highest); border: 1px solid var(--hairline); }
@@ -19,7 +18,7 @@
 </style>
 </head>
 <body title="Circle anything on screen to check if it's AI">
-  <span class="lens"></span><span class="t">Circle to check</span><span class="spacer"></span>
+  <img class="lens" src="livelens.png" alt=""><span class="t">Circle to check</span><span class="spacer"></span>
   <span id="keys"><kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>L</kbd></span>
   <button id="quit" title="Quit LiveLens" aria-label="Quit LiveLens">
     <svg width="10" height="10" viewBox="0 0 10 10"><path d="M2 2l6 6M8 2L2 8" stroke="#A1A1AA" stroke-width="1.6" stroke-linecap="round"/></svg></button>
