@@ -119,7 +119,7 @@ def logo(on=True):
     b = brass * (0.45 + 0.75 * diff) * (1 - 0.35 * np.clip(ring_lines, 0, 1)[..., None]) + 255 * 0.65 * spec ** 60
     paint(grey(np.clip(b, 0, 255)), h_a * (z < 0.16))
 
-    # ---------- lens: dark glass with a faint scanning dot grid and a glass reflection
+    # ---------- lens: dark glass with a faint scanning dot grid
     lens = np.clip(R - W / 2 - d + 0.5, 0, 1)
     paint(rgb("#0B0A12"), lens)
     step = 0.042 * N
@@ -129,10 +129,6 @@ def logo(on=True):
     ang = (np.degrees(np.arctan2(dy, dx)) + 90 + 360) % 360
     base = ramp(ang / 360, STOPS + STOPS[:1])
     paint(grey(base), lens * dots * fade * 0.55)
-    a = np.radians(-35)
-    rx, ry = dx + 0.34 * R, dy + 0.38 * R
-    ex, ey = rx * np.cos(a) - ry * np.sin(a), rx * np.sin(a) + ry * np.cos(a)
-    paint(np.full(3, 255.0), lens * np.exp(-((ex / (0.42 * R)) ** 2 + (ey / (0.13 * R)) ** 2) * 2.5) * 0.35)
 
     # ---------- rim: holographic band
     shimmer = np.clip((np.sin(np.radians(ang) * 7 + (d - R) / (0.02 * N)) - 0.1) * 3, 0, 1)  # crisp iridescent facets
