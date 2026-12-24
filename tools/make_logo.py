@@ -1,11 +1,12 @@
-"""Draw the LiveLens logo: a flat magnifying glass on a dark rounded tile. The rim sweeps through the app's four
-colours (blue, violet, pink, amber) at full saturation; the handle runs pink to amber.
+"""Draw the LiveLens logo: a magnifying glass where the lens is AI and the handle is human. The rim sweeps through
+the app's four colours with circuit traces, glowing nodes and a soft glow; the handle is warm skin tone with
+fingerprint ridges. Flat style on a dark rounded tile.
 Writes ui/livelens.png, ui/livelens.ico and ui/livelens_off.ico (grey, toggle off).
 Run: python tools/make_logo.py"""
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFilter
 
 UI = Path(__file__).resolve().parent.parent / "ui"
 N = 1024  # drawn large, downsampled per icon size
@@ -42,20 +43,68 @@ def logo(on=True):
 
     grey = lambda c: c.mean(-1, keepdims=True).repeat(3, -1) * 0.8
 
-    # handle: rounded capsule from the ring towards the lower right, pink -> amber along its length
+    # handle (human): warm skin tone with fingerprint ridges, a rounded capsule towards the lower right
     u = np.array([1, 1]) / np.sqrt(2)
     p0 = np.array([cx, cy]) + u * (R + W * 0.3)
     p1 = np.array([0.835 * N, 0.835 * N])
     L = np.linalg.norm(p1 - p0)
-    s = np.clip((X - p0[0]) * u[0] + (Y - p0[1]) * u[1], 0, L)
+    hw = 0.082 * N
+    sl = (X - p0[0]) * u[0] + (Y - p0[1]) * u[1]  # along the handle
+    s = np.clip(sl, 0, L)
+    side = (X - p0[0]) * -u[1] + (Y - p0[1]) * u[0]  # across it
     q = np.hypot(X - (p0[0] + s * u[0]), Y - (p0[1] + s * u[1]))
-    hcol = ramp(s / L, STOPS[2:])
-    paint(hcol if on else grey(hcol), 0.075 * N - q + 0.5)
+    hmask = hw - q + 0.5
+    skin = ramp(s / L, ["#F4C9A8", "#E9B08C", "#D99A76"])
+    mid = L * 0.62
+    # loop fingerprint: ridges curve round a core and open towards the lens, thin and dense like real skin
+    v = sl - mid
+    rr = np.sqrt((np.minimum(v, 0) / 1.0) ** 2 + side ** 2) + np.maximum(v, 0) * 0.08
+    ridge = np.clip((np.cos(2 * np.pi * rr / (0.022 * N)) - 0.55) * 2.6, 0, 1) * (q < hw - 0.012 * N)
+    skin = skin * (1 - 0.30 * ridge[..., None])
+    paint(skin if on else grey(skin), hmask)
 
-    # rim: every colour once around the ring, closing back to blue so there is no seam
+    # rim (AI): soft glow, then every colour once around the ring, closing back to blue so there is no seam
     ang = (np.degrees(np.arctan2(dy, dx)) + 90 + 360) % 360  # blue at the top, clockwise
-    rcol = ramp(ang / 360, STOPS + STOPS[:1])
-    paint(rcol if on else grey(rcol), W / 2 - np.abs(d - R) + 0.5)
+    rcol = rcol0 = ramp(ang / 360, STOPS + STOPS[:1])
+    if not on:
+        rcol = grey(rcol0)
+    ring_a = np.clip(W / 2 - np.abs(d - R) + 0.5, 0, 1)
+    if on:
+        glow = np.asarray(Image.fromarray((ring_a * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(0.035 * N)))
+        paint(rcol, glow / 255 * 0.55 * (1 - ring_a))
+    paint(rcol, ring_a)
+
+    # circuit on the ring: arc traces between nodes, short spurs, nodes with a bright core
+    over = Image.new("L", (N, N), 0)
+    dr = ImageDraw.Draw(over)
+    lw = int(0.014 * N)
+    nodes = [(a, R + o) for a, o in ((20, 0.022 * N), (75, -0.022 * N), (150, 0.022 * N), (205, -0.022 * N),
+                                     (260, 0.022 * N), (320, -0.022 * N))]
+    pt = lambda a, r: (cx + r * np.sin(np.radians(a)), cy - r * np.cos(np.radians(a)))  # angle from the top, clockwise
+    for (a, r) in nodes:
+        span = 38
+        box = [cx - r, cy - r, cx + r, cy + r]
+        dr.arc(box, a - 90 + 6, a - 90 + span, fill=255, width=lw)  # trace leaving the node along the ring
+        x0, y0 = pt(a, r)
+        x1, y1 = pt(a, r + (0.04 * N if r < R else -0.04 * N))
+        dr.line([x0, y0, x1, y1], fill=255, width=lw)  # spur across the ring
+    trace = np.asarray(over) / 255 * ring_a
+    paint(np.array(rgb("#0E0E11")) if on else np.full(3, 30.0), trace * 0.78)
+    core = Image.new("L", (N, N), 0)
+    dc = ImageDraw.Draw(core)
+    for (a, r) in nodes:
+        x0, y0 = pt(a, r)
+        k = 0.026 * N
+        dc.ellipse([x0 - k, y0 - k, x0 + k, y0 + k], fill=255)
+    core_a = np.asarray(core) / 255
+    paint(np.array(rgb("#0E0E11")), core_a * 0.85)
+    dot = Image.new("L", (N, N), 0)
+    dd = ImageDraw.Draw(dot)
+    for (a, r) in nodes:
+        x0, y0 = pt(a, r)
+        k = 0.012 * N
+        dd.ellipse([x0 - k, y0 - k, x0 + k, y0 + k], fill=255)
+    paint(np.full(3, 250.0) if on else np.full(3, 150.0), np.asarray(dot) / 255)
     return Image.fromarray(img.astype(np.uint8), "RGBA")
 
 
