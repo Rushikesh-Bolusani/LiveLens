@@ -48,3 +48,16 @@ def test_early_frames(mp4):
     _check(tv.early_frames(mp4), 3)  # step 15 on a 40-frame clip: 0, 15, 30, then the video ends
     first = np.asarray(tv.early_frames(mp4, n=1)[0])
     assert first.mean() < 10  # frame 0 is the darkest: read in order from the start
+
+
+def test_unseen_families():
+    assert tv.unseen("phys-kling-3.0") and tv.unseen("aigvd-Sora") and tv.unseen("veo31")
+    assert not tv.unseen("ray2") and not tv.unseen("real-cartoon")
+
+
+def test_player_like_is_16_9_screen_image():
+    import random
+
+    im = tv.player_like(Image.new("RGB", (300, 300), (200, 30, 30)), random.Random(0))
+    assert im.mode == "RGB" and abs(im.size[0] / im.size[1] - 16 / 9) < 0.05
+    assert np.asarray(im)[:, :5].mean() < 40  # letterboxed: black side bars
