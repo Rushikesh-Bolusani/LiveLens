@@ -135,16 +135,16 @@ def logo(on=True):
     paint(np.full(3, 255.0), lens * np.exp(-((ex / (0.42 * R)) ** 2 + (ey / (0.13 * R)) ** 2) * 2.5) * 0.35)
 
     # ---------- rim: holographic band
-    shimmer = 0.5 + 0.5 * np.sin(np.radians(ang) * 7 + (d - R) / (0.02 * N))  # iridescent bands
+    shimmer = np.clip((np.sin(np.radians(ang) * 7 + (d - R) / (0.02 * N)) - 0.1) * 3, 0, 1)  # crisp iridescent facets
     holo = np.clip(base * (0.80 + 0.32 * shimmer[..., None]) + 8 * shimmer[..., None], 0, 255)  # keep colours saturated
     across = (d - R) / (W / 2)
     holo = holo * (0.78 + 0.22 * np.sqrt(np.clip(1 - across ** 2, 0, 1)))[..., None]
     if on:
-        paint(base, blur(ring_a, 0.05 * N) * 0.55 * (1 - ring_a))  # outer glow
+        paint(base, blur(ring_a, 0.028 * N) * 0.38 * (1 - ring_a))  # tight outer glow
     paint(grey(holo), ring_a)
     for rr_ in (R - W / 2 + 0.010 * N, R + W / 2 - 0.010 * N):  # neon edge lines
         line = np.clip(0.0055 * N - np.abs(d - rr_) + 0.5, 0, 1)
-        paint(grey(np.clip(base * 0.55 + 120, 0, 255)), line * 0.85)
+        paint(grey(np.clip(base * 0.35 + 175, 0, 255)), line)
 
     # neural mesh inside the band: nodes at two radii, linked to their neighbours
     k = 14
@@ -156,11 +156,11 @@ def logo(on=True):
     links = [(j, (j + 1) % k) for j in range(k)] + [(j, (j + 2) % k) for j in range(0, k, 2)]
     lw = max(2, int(0.0065 * N))
     mesh = mask(lambda dr: [dr.line([nodes[a_], nodes[b_]], fill=255, width=lw) for a_, b_ in links])
-    paint(grey(np.full(3, 255.0)), mesh * ring_a * 0.45)
+    paint(grey(np.full(3, 255.0)), mesh * ring_a * 0.7)
     halo = mask(lambda dr: [dr.ellipse([x - 0.022 * N, y - 0.022 * N, x + 0.022 * N, y + 0.022 * N], fill=255)
                             for x, y in nodes])
     if on:
-        paint(np.full(3, 255.0), blur(halo, 0.012 * N) * 0.6)
+        paint(np.full(3, 255.0), blur(halo, 0.006 * N) * 0.4)
     core = mask(lambda dr: [dr.ellipse([x - 0.010 * N, y - 0.010 * N, x + 0.010 * N, y + 0.010 * N], fill=255)
                             for x, y in nodes])
     paint(np.full(3, 255.0) if on else np.full(3, 170.0), core)
@@ -170,7 +170,7 @@ def logo(on=True):
                for a_, o in [(32, 0.068), (118, 0.074), (232, 0.070), (300, 0.078)]]
         spark = mask(lambda dr: [dr.ellipse([x - 0.006 * N, y - 0.006 * N, x + 0.006 * N, y + 0.006 * N], fill=255)
                                  for x, y in pts])
-        paint(np.full(3, 255.0), np.maximum(spark, blur(spark, 0.01 * N) * 0.9))
+        paint(np.full(3, 255.0), np.maximum(spark, blur(spark, 0.005 * N) * 0.7))
 
     return Image.fromarray(img.astype(np.uint8), "RGBA")
 
