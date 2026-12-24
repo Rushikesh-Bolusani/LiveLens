@@ -60,8 +60,18 @@ Bundled program
   libarchive (BSD-2), OpenSSL 3 libcrypto (Apache-2.0), zlib, libpng, libjpeg-turbo (IJG/BSD),
   libtiff, libwebp (BSD-3), OpenJPEG (BSD-2), giflib (MIT), zstd (BSD-3), lz4 (BSD-2),
   xz/liblzma (0BSD/public domain), bzip2, libdeflate (MIT), LERC (Apache-2.0), libb2 (CC0),
-  expat (MIT), jbigkit (GPL-2.0+ [CHECK]), libiconv (LGPL-2.1+), libstdc++ / libgcc (GPL-3.0
-  with GCC Runtime Library Exception), winpthreads (MIT/BSD).
+  expat (MIT), JBIG-KIT libjbig (GPL-2.0-or-later, confirmed: https://www.cl.cam.ac.uk/~mgk25/jbigkit/),
+  libiconv (LGPL-2.1+), libstdc++ / libgcc (GPL-3.0 with GCC Runtime Library Exception), winpthreads (MIT/BSD).
+
+  GPL notice: because libtiff links JBIG-KIT, the tesseract/ folder as a whole is distributed under the
+  GNU GPL version 3 (full text: tesseract/GPL-3.0.txt). LiveLens itself only starts tesseract.exe as a
+  separate program, so LiveLens stays under its MIT licence. The binaries are unmodified from the
+  UB Mannheim build. Corresponding source:
+    Tesseract  https://github.com/tesseract-ocr/tesseract/tree/5.4.0
+    JBIG-KIT   https://www.cl.cam.ac.uk/~mgk25/jbigkit/
+    Other DLLs MSYS2 MINGW64 packages, sources at https://github.com/msys2/MINGW-packages
+  Written offer: for three years from the release date, the LiveLens author will provide this source
+  on request (open an issue at https://github.com/Rushikesh-Bolusani/LiveLens).
 
 
 Python runtime and libraries inside _internal/ [NOT VERIFIED one by one]

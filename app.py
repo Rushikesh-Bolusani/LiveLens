@@ -6,6 +6,7 @@ import ctypes
 import io
 import json
 import math
+import sys
 import threading
 import time
 from pathlib import Path
@@ -74,6 +75,7 @@ class Api:
         self._scorers, self._warm, self._lock = None, set(), threading.Lock()
         self._live, self._stop, self._opening, self._feed = None, threading.Event(), False, None
         self._ov = self._pill = self._launcher = None
+        self._on, self._tray, self._placed = True, None, False
 
     # ---------- helpers
     def _stage(self, text):
@@ -227,7 +229,7 @@ class Api:
         self._ov.evaluate_js("document.getElementById('shot').removeAttribute('src')")
         self._ov.hide()
         self._shot = self._shot2 = self._crop = None  # drop the captures (Rule 5: nothing kept)
-        (self._pill if self._live else self._launcher).show()
+        self._pill.show() if self._live else self._show_launcher()
 
     # ---------- live
     def _region(self):
@@ -286,30 +288,91 @@ class Api:
         self._live = self._monitor = None
         self._pill.hide()
         if show_launcher:
-            self._launcher.show()
+            self._show_launcher()
+
+    # ---------- on/off toggle (tray icon)
+    def _show_launcher(self):
+        if not self._placed:  # first show after a --tray start: size and place it (resizing also shows it)
+            sw, sh = self._screen
+            lw, lh = LAUNCHER
+            place(self._launcher, (sw - lw) // 2, sh - lh - 110, lw, lh, rounded=True)  # clear of the taskbar
+            self._placed = True
+        self._launcher.show()
+
+    def toggle(self):
+        """Off: close everything and ignore the hotkey. On: bring the launcher back."""
+        self._on = not self._on
+        if self._on:
+            self._show_launcher()
+        else:
+            self.close_live(show_launcher=False)
+            self._stop_feed()
+            self._ov.hide()
+            self._shot = self._shot2 = self._crop = None  # Rule 5: nothing kept
+            self._launcher.hide()
+        self._tray and self._tray.set(self._on)
+
+    def circle_now(self):
+        if not self._on:
+            self.toggle()
+        threading.Thread(target=self.open_circle, daemon=True).start()
 
     def quit(self):
         self._stop.set()
+        self._tray and self._tray.close()
         for w in (self._ov, self._pill, self._launcher):
             w.destroy()
 
 
+def single_instance():
+    """True if this is the only LiveLens. Otherwise ask the running one to show its launcher and return False."""
+    k = ctypes.WinDLL("kernel32", use_last_error=True)  # own instance: GetLastError is read reliably
+    k.CreateMutexW.restype = k.OpenEventW.restype = ctypes.c_void_p
+    global _MUTEX
+    _MUTEX = k.CreateMutexW(None, False, "LiveLens.single")  # kept for the life of the process
+    if ctypes.get_last_error() == 183:  # ERROR_ALREADY_EXISTS
+        ev = k.OpenEventW(0x0002, False, "LiveLens.show")  # EVENT_MODIFY_STATE
+        ev and k.SetEvent(ctypes.c_void_p(ev))
+        return False
+    return True
+
+
+def wait_for_show(api):
+    """Second launches (desktop icon, Start menu) signal this event: bring the launcher up."""
+    k = ctypes.WinDLL("kernel32")
+    k.CreateEventW.restype = ctypes.c_void_p
+    ev = ctypes.c_void_p(k.CreateEventW(None, False, False, "LiveLens.show"))  # auto-reset
+    while k.WaitForSingleObject(ev, 0xFFFFFFFF) == 0:
+        api._on or api.toggle()
+        api._show_launcher()
+
+
 def main():
+    if not single_instance():
+        return
     api = Api()
     sw, sh = api._screen
     common = dict(js_api=api, frameless=True, on_top=True, background_color="#0E0E11", min_size=(40, 40))  # default min is 200x100: it made the 52-px launcher a tall box
+    tray_only = "--tray" in sys.argv  # started with Windows: only the tray icon and Ctrl+Alt+L, no launcher yet
     api._launcher = webview.create_window("LiveLens", str(UI / "launcher.html"), width=LAUNCHER[0], height=LAUNCHER[1],
-                                          x=(sw - LAUNCHER[0]) // 2, y=sh - LAUNCHER[1] - 72, **common)
+                                          x=(sw - LAUNCHER[0]) // 2, y=sh - LAUNCHER[1] - 72, hidden=tray_only, **common)
     api._pill = webview.create_window("LiveLens live", str(UI / "pill.html"), width=PILL[0], height=PILL[1], hidden=True,
                                       **common)
     api._ov = webview.create_window("LiveLens circle", str(UI / "overlay.html"), width=sw, height=sh, x=0, y=0,
                                     hidden=True, easy_drag=False, **common)
 
     def started():
-        lw, lh = LAUNCHER
-        place(api._launcher, (sw - lw) // 2, sh - lh - 110, lw, lh, rounded=True)  # clear of the taskbar
-        if not register_hotkey(lambda: threading.Thread(target=api.open_circle, daemon=True).start()):
+        if not tray_only:
+            api._show_launcher()
+        threading.Thread(target=wait_for_show, args=(api,), daemon=True).start()
+        if not register_hotkey(lambda: api._on and threading.Thread(target=api.open_circle, daemon=True).start()):
             api._launcher.evaluate_js("nokey()")  # another program owns Ctrl+Alt+L: the launcher still works
+        try:
+            from tray import Tray
+
+            api._tray = Tray(UI, api.toggle, api.circle_now, api.quit)
+        except Exception as e:  # no tray is not fatal: the launcher and hotkey still work
+            print("tray icon unavailable:", e)
 
     webview.start(started)
 

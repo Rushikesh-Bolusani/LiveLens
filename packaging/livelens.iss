@@ -38,13 +38,15 @@ DiskSpanning=yes
 DiskSliceSize=2000000000
 LicenseFile=..\LICENSE
 InfoBeforeFile=THIRD_PARTY.md
+SetupIconFile=..\ui\livelens.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
 UninstallDisplayName={#MyAppName}
 WizardStyle=modern
 CloseApplications=yes
 
 [Tasks]
-Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
+Name: "startup"; Description: "Start with Windows, so Ctrl+Alt+L always works (runs quietly in the tray)"; GroupDescription: "Startup:"
 
 [Files]
 Source: "{#DistDir}\*"; DestDir: "{app}"; Excludes: "LiveLens-smoke.exe"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -81,11 +83,13 @@ Source: "{#TessDir}\libzstd.dll"; DestDir: "{app}\tesseract"; Flags: ignoreversi
 Source: "{#TessDir}\zlib1.dll"; DestDir: "{app}\tesseract"; Flags: ignoreversion
 Source: "{#TessDir}\tessdata\eng.traineddata"; DestDir: "{app}\tesseract\tessdata"; Flags: ignoreversion
 Source: "{#TessDir}\doc\LICENSE"; DestDir: "{app}\tesseract"; DestName: "LICENSE.txt"; Flags: ignoreversion
+Source: "GPL-3.0.txt"; DestDir: "{app}\tesseract"; Flags: ignoreversion  ; libjbig is GPL: see THIRD_PARTY.md
 #endif
 
 [Icons]
 Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
+Name: "{userstartup}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Parameters: "--tray"; Tasks: startup
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#MyAppName}}"; Flags: nowait postinstall skipifsilent

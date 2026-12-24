@@ -58,9 +58,10 @@ DROP = ("pywebview-android.jar",  # Android-only. Keep all win-* runtimes: edgec
 a.datas = [t for t in a.datas if not any(d in t[0].replace("\\", "/") for d in DROP)]
 a.binaries = [t for t in a.binaries if not any(d in t[0].replace("\\", "/") for d in DROP)]
 pyz = PYZ(a.pure)
-exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name="LiveLens", console=False, upx=False)
+ICON = os.path.join(ROOT, "ui", "livelens.ico")  # made by tools/make_logo.py
+exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name="LiveLens", console=False, upx=False, icon=ICON)
 parts = [exe, a.binaries, a.datas]
 if SMOKE:  # same Analysis, console exe; the smoke hook only acts when run as LiveLens-smoke.exe
-    parts.insert(1, EXE(pyz, a.scripts, [], exclude_binaries=True, name="LiveLens-smoke", console=True, upx=False))
+    parts.insert(1, EXE(pyz, a.scripts, [], exclude_binaries=True, name="LiveLens-smoke", console=True, upx=False, icon=ICON))
 
 coll = COLLECT(*parts, name="LiveLens", upx=False)
