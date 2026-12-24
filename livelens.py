@@ -11,8 +11,9 @@ NOTHING = {"text": f"Too short to judge (under {MIN_WORDS} words read)", "voice"
 # Modes whose model has not passed evaluation on real-world data never get a Likely AI / Likely human verdict.
 # Voice v1 (AASIST, ASVspoof 2019 studio audio) scored a real TED talk 0.92-1.00 "AI" and swung with volume, so it is
 # only a fallback. Voice v2 (voice_ssl.py, reports/voice_training.md), trained with clean recordings made through this
-# laptop's speakers (Audio Enhancements off): on fresh held-out clips played the same way, AUC 0.991, 2% of real
-# voices called AI, 16% of AI voices missed. It gives verdicts when its head is present.
+# laptop's speakers (Audio Enhancements off), round 3 also on ASVspoof 5, ElevenLabs v4 and simulated enhancements: on
+# fresh held-out clips played the same way, AUC 0.991, 2% of real voices called AI, 17% of AI voices missed (with
+# enhancements simulated on them: 1-4% / 13-16%). It gives verdicts when its head is present.
 def _voice_v2():
     import os
 

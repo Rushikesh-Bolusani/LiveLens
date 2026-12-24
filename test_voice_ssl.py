@@ -30,3 +30,13 @@ def test_playback_chain_keeps_length_and_changes_sound():
     x = np.random.default_rng(1).normal(0, 0.1, V.WIN).astype("float32")
     y = playback_chain(x, np.random.default_rng(2))
     assert y.shape == x.shape and y.dtype == np.float32 and np.isfinite(y).all() and not np.allclose(x, y, atol=1e-3)
+
+
+def test_enhancement_chain_presets_and_random():
+    from tools.enhance_chain import PRESETS, chain16, enhance
+    x = np.random.default_rng(1).normal(0, 0.1, V.WIN).astype("float32")
+    y = chain16(x, np.random.default_rng(3))
+    assert y.shape == x.shape and y.dtype == np.float32 and np.isfinite(y).all()
+    for p in PRESETS.values():  # fixed presets are deterministic apart from the noise floor
+        z = enhance(np.tile(x, 3), np.random.default_rng(0), 48000, p)
+        assert z.shape == (3 * V.WIN,) and np.isfinite(z).all() and np.abs(z).max() <= 0.55

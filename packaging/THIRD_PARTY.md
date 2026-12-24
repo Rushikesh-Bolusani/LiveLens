@@ -45,10 +45,23 @@ Detector heads trained for LiveLens, and their training data
   deepfake-audio-detection by Gary Stafford - CC BY 4.0
     https://huggingface.co/datasets/garystafford/deepfake-audio-detection
   plus the author's own speaker-loopback recordings of these clips.
+  Round 3 (2026-12-24) adds:
+  ASVspoof 5 track 1 eval (2 of 200 shards) - ODC-By 1.0
+    https://huggingface.co/datasets/SpeechAntiSpoofingBenchmarks/ASVspoof5 (commit 68aa86f9)
+  Asphalon deepfake audio (shard 0) - mixed: generated clips CC BY-SA 4.0; each real clip keeps its source's
+    licence (LibriSpeech CC BY 4.0, Common Voice CC0, CREMA-D ODbL, People's Speech CC BY-SA 4.0)
+    https://huggingface.co/datasets/Ochakov64/asphalon-deepfake-audio (commit f7fdf8c4)
+  ElevenLabs v4 five-language voice acting (LAION) - CC BY 4.0
+    https://huggingface.co/datasets/laion/elevenlabs-v4-five-language-voice-acting (commit 4b24030e)
+  Accent Synthetic Voices (multispeak) - CC BY 4.0
+    https://huggingface.co/datasets/multispeak/accent-synthetic-voices (commit fabd3edc)
+  Synthetic TTS Dataset by @skypro1111 - CC BY 4.0
+    https://huggingface.co/datasets/skypro1111/elevenlabs_dataset (commit 04dec809)
 
 Datasets used only to test (not used to train anything shipped): HAP-E
 (browndw/human-ai-parallel-corpus, MIT), textsightai/ai-text-detection-benchmark-2026
-(CC BY-SA 4.0), TheKernel01/Tiny-GenImage (CC BY-NC-SA 4.0).
+(CC BY-SA 4.0), TheKernel01/Tiny-GenImage (CC BY-NC-SA 4.0), Mia11939/seedtts-test-en-f5tts-maskgct-outputs
+(F5-TTS / MaskGCT speech, CC BY 4.0).
 
 
 Bundled program
