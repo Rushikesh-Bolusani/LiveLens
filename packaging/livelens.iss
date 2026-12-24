@@ -83,7 +83,8 @@ Source: "{#TessDir}\libzstd.dll"; DestDir: "{app}\tesseract"; Flags: ignoreversi
 Source: "{#TessDir}\zlib1.dll"; DestDir: "{app}\tesseract"; Flags: ignoreversion
 Source: "{#TessDir}\tessdata\eng.traineddata"; DestDir: "{app}\tesseract\tessdata"; Flags: ignoreversion
 Source: "{#TessDir}\doc\LICENSE"; DestDir: "{app}\tesseract"; DestName: "LICENSE.txt"; Flags: ignoreversion
-Source: "GPL-3.0.txt"; DestDir: "{app}\tesseract"; Flags: ignoreversion  ; libjbig is GPL: see THIRD_PARTY.md
+; libjbig in the Tesseract folder is GPL: ship the licence text (see THIRD_PARTY.md)
+Source: "GPL-3.0.txt"; DestDir: "{app}\tesseract"; Flags: ignoreversion
 #endif
 
 [Icons]
