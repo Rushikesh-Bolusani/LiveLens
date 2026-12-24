@@ -1,6 +1,6 @@
-"""Draw the LiveLens logo: a magnifying glass where the lens is AI and the handle is human. The rim sweeps through
-the app's four colours with circuit traces, glowing nodes and a soft glow; the handle is warm skin tone with
-fingerprint ridges. Flat style on a dark rounded tile.
+"""Draw the LiveLens logo: a magnifying glass where the lens is AI and the handle is natural wood. The rim sweeps
+through the app's four colours with circuit traces, glowing nodes and a soft glow; the handle is brown wood with
+grain. Flat style on a dark rounded tile.
 Writes ui/livelens.png, ui/livelens.ico and ui/livelens_off.ico (grey, toggle off).
 Run: python tools/make_logo.py"""
 from pathlib import Path
@@ -43,7 +43,7 @@ def logo(on=True):
 
     grey = lambda c: c.mean(-1, keepdims=True).repeat(3, -1) * 0.8
 
-    # handle (human): warm skin tone with fingerprint ridges, a rounded capsule towards the lower right
+    # handle: brown wooden capsule towards the lower right
     u = np.array([1, 1]) / np.sqrt(2)
     p0 = np.array([cx, cy]) + u * (R + W * 0.3)
     p1 = np.array([0.835 * N, 0.835 * N])
@@ -54,13 +54,16 @@ def logo(on=True):
     side = (X - p0[0]) * -u[1] + (Y - p0[1]) * u[0]  # across it
     q = np.hypot(X - (p0[0] + s * u[0]), Y - (p0[1] + s * u[1]))
     hmask = hw - q + 0.5
-    skin = ramp(s / L, ["#F4C9A8", "#E9B08C", "#D99A76"])
-    mid = L * 0.62
-    # loop fingerprint: ridges curve round a core and open towards the lens, thin and dense like real skin
-    v = sl - mid
-    rr = np.sqrt((np.minimum(v, 0) / 1.0) ** 2 + side ** 2) + np.maximum(v, 0) * 0.08
-    ridge = np.clip((np.cos(2 * np.pi * rr / (0.022 * N)) - 0.55) * 2.6, 0, 1) * (q < hw - 0.012 * N)
-    skin = skin * (1 - 0.30 * ridge[..., None])
+    # wood: warm brown, grain running along the handle with gentle waves and a couple of darker streaks
+    t = side / hw  # -1..1 across the handle
+    wave = 0.018 * N * np.sin(sl / (0.11 * N)) + 0.008 * N * np.sin(sl / (0.037 * N) + 1.3)
+    g = np.sin((side + wave) / (0.0105 * N)) * 0.5 + 0.5
+    grain = np.clip((g - 0.62) * 3.2, 0, 1)
+    streak = np.exp(-(((side + wave * 0.6) - 0.32 * hw) / (0.05 * hw)) ** 2) + \
+        np.exp(-(((side - wave * 0.5) + 0.45 * hw) / (0.035 * hw)) ** 2)
+    skin = ramp(s / L, ["#A9713F", "#8E5A2E", "#7A4A24"])
+    skin = skin * (1 - 0.22 * grain[..., None] - 0.18 * np.clip(streak, 0, 1)[..., None])
+    skin = skin * (0.9 + 0.16 * np.sqrt(np.clip(1 - t ** 2, 0, 1)))[..., None]  # rounded: lighter down the middle
     paint(skin if on else grey(skin), hmask)
 
     # rim (AI): soft glow, then every colour once around the ring, closing back to blue so there is no seam
