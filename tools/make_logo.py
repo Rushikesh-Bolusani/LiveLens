@@ -87,17 +87,18 @@ def logo(on=True):
     over(img, rgb("#0E0E11"), inner * 0.35 * np.clip(0.5 - (dx + dy) / (2.8 * ri), 0, 1))
 
     # rim: brand gradient around the ring, lit as a rounded tube (bevel)
-    ang = (np.degrees(np.arctan2(dy, dx)) + 135 + 360) % 360  # 0 at the top left
-    tt = (1 - np.abs(ang / 180 - 1)) * (len(STOPS) - 1)  # blue top-left -> amber at the handle -> blue: no seam
-    i = np.clip(tt.astype(int), 0, len(STOPS) - 2)
+    ring = STOPS + STOPS[:1]  # full sweep blue -> violet -> pink -> amber -> back to blue: every colour, no seam
+    ang = (np.degrees(np.arctan2(dy, dx)) + 90 + 360) % 360  # blue at the top
+    tt = ang / 360 * (len(ring) - 1)
+    i = np.clip(tt.astype(int), 0, len(ring) - 2)
     f = (tt - i)[..., None]
-    cols = np.stack([rgb(c) for c in STOPS])
+    cols = np.stack([rgb(c) for c in ring])
     base = cols[i] * (1 - f) + cols[i + 1] * f
     if not on:
         base = base.mean(-1, keepdims=True).repeat(3, -1) * 0.8
     tr = np.clip((d - mid) / half, -1, 1)
-    over(img, shade(base, tr * dx / d, tr * dy / d, np.sqrt(1 - tr ** 2), amb=0.42, diff=0.72, spec=0.85, shine=34),
-         rim_a)
+    over(img, shade(base, tr * dx / d, tr * dy / d, np.sqrt(1 - tr ** 2), amb=0.78, diff=0.32, spec=0.55, shine=70),
+         rim_a)  # light shading: keep the colours saturated
 
     # reflections on the glass: a soft window highlight top-left, a thin arc lower-right, a small glint
     a = np.radians(-35)
