@@ -2,7 +2,7 @@
 Rim: holographic four-colour band (the app's blue, violet, pink, amber) with neon edge lines, a neural-network mesh
 of glowing nodes, an outer glow, a few sparks and a faint scanning dot grid in the lens.
 Handle: brass ferrule, narrow neck, bead and a swelling wooden grip with a rounded end; layered grain, light and
-shadow tinted brown, varnish highlight. Dark rounded tile.
+shadow tinted brown, varnish highlight. Transparent background.
 Writes ui/livelens.png, ui/livelens.ico and ui/livelens_off.ico (grey rim and handle, toggle off).
 Run: python tools/make_logo.py"""
 from pathlib import Path
@@ -48,14 +48,12 @@ def logo(on=True):
     dx, dy = X - cx, Y - cy
     d = np.hypot(dx, dy)
 
-    tile = Image.new("RGBA", (N, N), (0, 0, 0, 0))
-    ImageDraw.Draw(tile).rounded_rectangle([0, 0, N - 1, N - 1], radius=int(N * 0.23), fill=(8, 8, 11, 255))
-    img = np.asarray(tile).astype(float)
-    inside = img[..., 3:] > 0
+    img = np.zeros((N, N, 4))  # premultiplied RGBA on a transparent canvas
 
     def paint(col, a):
-        a = np.clip(a, 0, 1)[..., None] * inside
+        a = np.clip(a, 0, 1)[..., None]
         img[..., :3] = img[..., :3] * (1 - a) + np.asarray(col, float) * a
+        img[..., 3:] = img[..., 3:] * (1 - a) + 255 * a
 
     grey = (lambda c: np.asarray(c, float).mean(-1, keepdims=True).repeat(3, -1) * 0.85) if not on else (lambda c: c)
 
@@ -94,10 +92,11 @@ def logo(on=True):
     diff = np.clip(nx * LIGHT[0] + ny * LIGHT[1] + nz * LIGHT[2], 0, 1)[..., None]
     spec = np.clip(nx * HALF[0] + ny * HALF[1] + nz * HALF[2], 0, 1)[..., None]
 
-    # soft shadow of handle and rim on the tile
+    # soft shadow of handle and rim
     ring_a = np.clip(W / 2 - np.abs(d - R) + 0.5, 0, 1)
     sh = blur(np.maximum(h_a, ring_a), 0.025 * N)
-    sh = np.roll(np.roll(sh, int(0.022 * N), 0), int(0.016 * N), 1)
+    oy, ox = int(0.022 * N), int(0.016 * N)
+    sh = np.pad(sh, ((oy, 0), (ox, 0)))[:N, :N]  # shift down-right without wrapping round the edges
     paint(rgb("#05040A"), sh * 0.6)
 
     # wood: layered grain that wraps round the turned surface, darker growth lines, pores
@@ -173,7 +172,9 @@ def logo(on=True):
                                  for x, y in pts])
         paint(np.full(3, 255.0), np.maximum(spark, blur(spark, 0.005 * N) * 0.7))
 
-    return Image.fromarray(img.astype(np.uint8), "RGBA")
+    al = img[..., 3:] / 255
+    img[..., :3] = np.where(al > 0, img[..., :3] / np.maximum(al, 1e-6), 0)  # un-premultiply
+    return Image.fromarray(np.clip(img, 0, 255).astype(np.uint8), "RGBA")
 
 
 def main():
