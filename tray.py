@@ -10,7 +10,7 @@ from System.Drawing import Icon  # noqa: E402
 from System.Threading import ApartmentState, Thread, ThreadStart  # noqa: E402
 from System import Action  # noqa: E402
 from System.Windows.Forms import (Application, ContextMenuStrip, Control, MouseButtons, NotifyIcon,  # noqa: E402
-                                  ToolStripMenuItem, ToolStripSeparator)
+                                  SystemInformation, ToolStripMenuItem, ToolStripSeparator)
 
 
 class Tray:
@@ -48,7 +48,7 @@ class Tray:
         Application.Run()
 
     def _apply(self, on):
-        self._icon.Icon = Icon(self._icons[on])
+        self._icon.Icon = Icon(self._icons[on], SystemInformation.SmallIconSize)  # the frame drawn for the tray's size
         self._icon.Text = "LiveLens: on (click to turn off)" if on else "LiveLens: off (click to turn on)"
         self._item_on.Checked = on
 

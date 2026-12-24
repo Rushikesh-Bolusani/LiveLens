@@ -177,12 +177,21 @@ def logo(on=True):
     return Image.fromarray(np.clip(img, 0, 255).astype(np.uint8), "RGBA")
 
 
+def tight(im):
+    """Crop to the glass itself (drop the faint glow and shadow margin), square, so it fills small icons like the tray."""
+    x0, y0, x1, y1 = im.getchannel("A").point(lambda v: 255 if v > 90 else 0).getbbox()
+    side = max(x1 - x0, y1 - y0) + 8
+    sq = Image.new("RGBA", (side, side), (0, 0, 0, 0))
+    sq.paste(im.crop((x0, y0, x1, y1)), ((side - (x1 - x0)) // 2, (side - (y1 - y0)) // 2))
+    return sq
+
+
 def main():
     sizes = [(s, s) for s in (16, 20, 24, 32, 40, 48, 64, 128, 256)]
     big = logo(True)
     big.resize((512, 512), Image.LANCZOS).save(UI / "livelens.png")
-    big.save(UI / "livelens.ico", sizes=sizes)
-    logo(False).save(UI / "livelens_off.ico", sizes=sizes)
+    tight(big).save(UI / "livelens.ico", sizes=sizes)
+    tight(logo(False)).save(UI / "livelens_off.ico", sizes=sizes)
     for f in ("livelens.ico", "livelens_off.ico"):  # self-check: every size made it into the file
         assert len(Image.open(UI / f).info["sizes"]) == len(sizes), f
     print("wrote", *(UI / f for f in ("livelens.png", "livelens.ico", "livelens_off.ico")))
