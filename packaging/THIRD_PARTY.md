@@ -42,9 +42,12 @@ Detector heads trained for LiveLens, and their training data
     https://huggingface.co/datasets/Rapidata/text-2-video-human-preferences-moonvalley-marey
   AIGVDBench (Real.zip sample) - CC BY 4.0
     https://huggingface.co/datasets/AIGVDBench/AIGVDBench (commit bf48acaa)
-  (models/frame_head_r3.pt, an experiment that is not shipped, adds: more AIGVDBench real + AI clips - CC BY 4.0;
-  Rapidata image-to-video-human-preference-seedance-1-pro - Apache-2.0; archive.org cartoons / 3D animation /
-  gameplay under uploader-stated public domain, CC0, CC BY or CC BY-SA; per-clip sources in train_data/video_r3.)
+  more AIGVDBench real + AI clips (round 3) - CC BY 4.0
+  Rapidata image-to-video-human-preference-seedance-1-pro - Apache-2.0
+  Rapidata image-to-video-physics-human-feedback-benchmark - CC BY 4.0 (test only, not trained on)
+  archive.org cartoons / 3D animation / gameplay under uploader-stated public domain, CC0, CC BY or CC BY-SA
+  (per-clip sources in dataset_manifests/video_r3 and video_r4; round 4 re-used GenBuster-Bench incl. its "wild"
+  and "ood" clips as test only)
 - Voice head (models/voice_head.pt): trained on
   In-the-Wild (Mueller et al. 2022) - Apache-2.0 (this packaging)
     https://huggingface.co/datasets/SpeechAntiSpoofingBenchmarks/InTheWild
