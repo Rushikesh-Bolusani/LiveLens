@@ -98,6 +98,10 @@
   .spec img { display: block; width: 100%; height: 64px; object-fit: fill; filter: contrast(1.15); }
   .spec::after { content: ""; position: absolute; inset: 0; background: var(--grad); mix-blend-mode: multiply; }  /* tints sound, keeps silence black */
   #heard .label { margin-top: 6px; }
+  /* "Wrong?" correction: quiet link by the verdict, then pill choices under the detail */
+  #fb:not([hidden]) { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; margin-top: 14px; }
+  #fb .label { flex-basis: 100%; }
+  #fb .chip { height: 32px; padding: 0 14px; }
 </style>
 </head>
 <body>
@@ -141,11 +145,13 @@
         <div class="verdict" id="verdict"><span class="dot"></span><span id="vword"></span></div>
         <div class="label">AI likelihood</div>
       </div>
+      <button class="link" id="wrong" hidden title="Tell LiveLens what it really is">Wrong?</button>
     </div>
   </div>
   <div class="meter" id="meter"><i></i></div>
   <div id="heard"><div class="spec"><img alt="Spectrogram of the captured audio"></div><div class="label" id="heard-label">What it heard · last 4 s</div></div>
   <div class="body" id="detail"></div>
+  <div id="fb" hidden></div>
   <div id="about"><p class="body" id="limits"></p></div>
 
   <div class="row actions">
@@ -160,11 +166,13 @@
   </div>
 </section>
 
+<script src="feedback.js"></script>
 <script>
 const $ = s => document.querySelector(s), api = () => window.pywebview.api;
 const COLORS = ["#4F8CFF", "#8B6CFF", "#E25AA8", "#FF9A4D"];
 const VERDICT = { "Likely AI": "var(--danger)", "Uncertain": "var(--warn)", "Likely human": "var(--ok)" };
 let mode = "auto", box = null, token = 0, points = [], drawing = false, shift = 0, lastLen = 0;
+const wrong = wrongBox($("#fb"), "ov");
 const ink = $("#ink"), ctx = ink.getContext("2d"), dpr = () => window.devicePixelRatio || 1;
 
 // ---- called from Python
@@ -274,6 +282,7 @@ function busy(on, keepMeter) {
   $("#status").className = "status " + (on ? "busy" : "done"); if (!keepMeter) $("#meter").classList.toggle("busy", on);
   $("#sel").classList.toggle("scan", on && !!box); $("#glow").classList.toggle("thinking", on);
   if (on && !keepMeter) { $("#meter i").style.width = ""; $("#detail").textContent = ""; $("#heard").classList.remove("on"); }
+  if (on) { wrong.close(); $("#wrong").hidden = true; }
   if (!on) { clearInterval(countTimer); $("#meter").classList.remove("timed"); }
 }
 async function check() {
@@ -288,7 +297,7 @@ function show(r) {
   $("#meter i").style.width = p == null ? "0" : Math.max(2, p * 100) + "%";
   $("#meter i").style.background = p == null ? "" : `linear-gradient(90deg, var(--c1), ${col})`;
   if (r.spec) { $("#heard img").src = r.spec; $("#heard").classList.add("on"); }
-  $("#detail").textContent = r.detail; countUp(p == null ? null : Math.round(p * 100));
+  $("#detail").textContent = r.detail; $("#wrong").hidden = !r.fb; countUp(p == null ? null : Math.round(p * 100));
   if (r.used && mode === "auto") $("#heat").style.display = ["text", "voice"].includes(r.used) ? "none" : "";
 }
 function countUp(to) {
@@ -310,6 +319,7 @@ $("#heat").onclick = async () => {
   $("#status").className = "status done";
 };
 $("#watch").onclick = () => api().watch(mode);
+$("#wrong").onclick = () => { $("#wrong").hidden = true; wrong.open(); };
 $("#hear").onclick = () => { mode = "voice"; $("#hint").classList.add("gone"); $("#dim").style.opacity = 1; openSheet(); check(); };
 $("#why").onclick = () => { const a = $("#about"); a.classList.toggle("open"); $("#why-label").textContent = a.classList.contains("open") ? "Hide" : "Why?"; };
 $("#close").onclick = () => api().close();

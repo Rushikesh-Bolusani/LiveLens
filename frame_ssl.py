@@ -8,11 +8,14 @@ import numpy as np
 import torch
 from PIL import Image
 
+from feedback import load_head
+
 ENCODER, REVISION = "openai/clip-vit-large-patch14", "32bd64288804d66eefd0ccbe215aa642df71cc41"
 MODELS = os.path.join(os.path.dirname(__file__), "models")
 HEAD = os.path.join(MODELS, "frame_head.pt")  # small, in git
 LOCAL = FULL = os.path.join(MODELS, "clip-vit-large-patch14")  # 1.7 GB, git-ignored
 _enc = _proc = _head = None
+last = None  # features the head scored last, for an opt-in 'Wrong?' correction (feedback.take); memory only
 _use_slim = True  # models/<name>-slim (tools/slim_models.py): float16, only the weights used; same scores on GPU
 
 
@@ -80,7 +83,7 @@ class Head(torch.nn.Module):
 def head():
     global _head
     if _head is None:
-        ck = torch.load(HEAD, map_location="cpu")
+        ck = load_head(HEAD)  # a refitted head from 'Wrong?' feedback if valid, else shipped
         _head = Head(**ck["config"])
         _head.load_state_dict(ck["state"])
         _head.eval()
@@ -94,5 +97,8 @@ def available():
 def score_frame(img):
     """P(AI) for one video frame (PIL image): mean over the two views the head was trained on (as captured, and
     screen-compressed). Single views of real stage footage swung 0.2-0.95, the mean is steadier."""
+    global last
+    f = embed([img, screen_like(img, 480, 75)])
+    last = f.float().mean(0)  # shortcut: mean of the two views' features stands for the frame
     with torch.no_grad():
-        return float(torch.sigmoid(head()(embed([img, screen_like(img, 480, 75)]))).mean())
+        return float(torch.sigmoid(head()(f)).mean())

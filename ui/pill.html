@@ -27,6 +27,14 @@
   .spec img { display: block; width: 100%; height: 52px; object-fit: fill; filter: contrast(1.15); }
   .spec::after { content: ""; position: absolute; inset: 0; background: var(--grad); mix-blend-mode: multiply; }
   .foot { margin-top: 8px; }
+  /* "Wrong?" correction: quiet link by the verdict; its choices cover the sparkline until answered */
+  .link { background: none; border: 0; color: var(--ink-2); font: 500 12px/16px var(--font); cursor: pointer; padding: 6px; border-radius: 8px; }
+  .link:hover { color: var(--ink); }
+  #wrong { margin-left: auto; }
+  #fb:not([hidden]) { position: absolute; left: 18px; right: 18px; bottom: 12px; display: flex; flex-wrap: wrap; align-items: center;
+    gap: 6px 8px; padding: 10px 12px; border-radius: 14px; background: var(--raised); border: 1px solid var(--hairline); }
+  #fb .label { flex-basis: 100%; }
+  #fb .chip { height: 28px; padding: 0 12px; font-size: 12px; }
 </style>
 </head>
 <body>
@@ -45,6 +53,7 @@
       <div class="verdict" id="verdict"><span class="dot"></span><span id="vword">Loading models…</span></div>
       <div class="label" id="sub">First start can take a minute</div>
     </div>
+    <button class="link" id="wrong" hidden title="Tell LiveLens what it really is">Wrong?</button>
   </div>
   <div class="spec" id="specbox"><img id="spec" alt="Live spectrogram"></div>
   <svg id="spark" viewBox="0 0 300 44" preserveAspectRatio="none">
@@ -55,22 +64,26 @@
     <path id="area" fill="url(#fill)"/><path id="line" fill="none" stroke="url(#g)" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
   </svg>
   <div class="row foot"><span class="label">AI likelihood over time</span><span class="spacer"></span><span class="label">estimate, not proof</span></div>
+  <div id="fb" hidden></div>
 </div>
+<script src="feedback.js"></script>
 <script>
 const $ = s => document.querySelector(s), api = () => window.pywebview.api;
 const VERDICT = { "Likely AI": "var(--danger)", "Uncertain": "var(--warn)", "Likely human": "var(--ok)" };
 let stopped = false;
+const wrong = wrongBox($("#fb"), "pill");
 function setup(label, band) {  // band = [low, high] uncertain zone
   $("#what").textContent = label; stopped = false; $("#card").classList.remove("stopped");
   $("#band").setAttribute("y", 44 * (1 - band[1])); $("#band").setAttribute("height", 44 * (band[1] - band[0]));
   $("#stop").innerHTML = '<svg width="12" height="12" viewBox="0 0 12 12"><rect x="1" y="1" width="10" height="10" rx="2.5" fill="#FF6B6B"/></svg>';
   $("#stop").title = "Stop"; draw([]); $("#score").textContent = "–"; $("#vword").textContent = "Loading models…";
-  $("#sub").textContent = "First start can take a minute"; $("#specbox").style.display = "none"; $("#verdict").style.color = "";
+  $("#sub").textContent = "First start can take a minute"; wrong.close(); $("#wrong").hidden = true; $("#specbox").style.display = "none"; $("#verdict").style.color = "";
 }
 function update(r) {  // r: {p, verdict, detail, series, spec}
   if (r.p != null) $("#score").innerHTML = Math.round(r.p * 100) + "<small>%</small>"; else $("#score").textContent = "–";
   $("#verdict").style.color = VERDICT[r.verdict] || ""; $("#vword").textContent = r.verdict || r.title || "Nothing to judge";
   $("#sub").textContent = r.detail || ""; $("#sub").title = r.detail || "";
+  $("#wrong").hidden = !r.fb || !$("#fb").hidden;  // an open question stays put while live updates arrive
   draw(r.series || []);
   if (r.spec) { $("#spec").src = r.spec; $("#specbox").style.display = "block"; }
 }
@@ -87,6 +100,7 @@ function halted(summary) {
 }
 $("#stop").onclick = () => stopped ? api().close_live() : api().stop_live();
 $("#again").onclick = () => api().open_circle();
+$("#wrong").onclick = () => { $("#wrong").hidden = true; wrong.open(); };
 </script>
 </body>
 </html>
