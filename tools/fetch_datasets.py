@@ -75,14 +75,16 @@ def assign_splits(rows):
     return rows
 
 
-def fetch_image():
-    ds, total = "ComplexDataLab/OpenFake", get("rows", dataset="ComplexDataLab/OpenFake", config="core", split="test",
+def fetch_image(config="core", prefix="img"):
+    """config core: modern generators, per-generator labels, reals from DOCCI/ImageNet (content differs from fakes).
+    config reddit: AI-art subreddits vs photography subreddits; closer content, platform compression, no generator."""
+    ds, total = "ComplexDataLab/OpenFake", get("rows", dataset="ComplexDataLab/OpenFake", config=config, split="test",
                                                 offset=0, length=1)["num_rows_total"]
     rng, out, per_gen, seen = random.Random(SEED), {"real": [], "ai": []}, {}, set()
-    cap = 20  # at most 20 fake images per generator, so many generators are covered
+    cap = 20 if config == "core" else N["image"]  # core: at most 20 per generator, so many generators are covered
     while min(len(out["real"]), len(out["ai"])) < N["image"]:
         off = rng.randrange(0, total - 100)
-        for r in get("rows", dataset=ds, config="core", split="test", offset=off, length=100)["rows"]:
+        for r in get("rows", dataset=ds, config=config, split="test", offset=off, length=100)["rows"]:
             x, idx = r["row"], r["row_idx"]
             lab = "real" if x["label"] == "real" else "ai"
             if idx in seen or len(out[lab]) >= N["image"] or (lab == "ai" and per_gen.get(x["model"], 0) >= cap):
@@ -93,7 +95,7 @@ def fetch_image():
     rows = []
     for lab, items in out.items():
         for idx, x in items:
-            rel = f"raw/image/openfake_{idx}"
+            rel = f"raw/image/openfake_{config}_{idx}" if config != "core" else f"raw/image/openfake_{idx}"
             r = requests.get(x["image"]["src"], timeout=120)
             r.raise_for_status()
             ext = {"image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp"}.get(r.headers.get("content-type", "").split(";")[0], ".jpg")
@@ -101,7 +103,7 @@ def fetch_image():
             with open(os.path.join(os.path.dirname(MANIFEST), rel + ext), "wb") as f:
                 f.write(r.content)
             group = "prompt_" + hashlib.sha1((x.get("prompt") or str(idx)).encode()).hexdigest()[:12]
-            rows.append(row(f"img_{idx}", "image", rel + ext, lab, f"{ds} core/test row {idx}", x["model"],
+            rows.append(row(f"{prefix}_{idx}", "image", rel + ext, lab, f"{ds} {config}/test row {idx}", x["model"],
                             "CC BY-NC 4.0 (OpenFake)", group, notes=f"type={x['type']}; release={x['release_date']}"))
     return rows
 
@@ -165,11 +167,18 @@ def fetch_voice():
     return rows
 
 
+def fetch_image_reddit():
+    return fetch_image("reddit", "rdt")
+
+
+PREFIX = {"text": "txt_", "voice": "itw_", "image": "img_", "image_reddit": "rdt_"}  # id prefix of each subset
+
+
 def main(which):
     old = []
     if os.path.exists(MANIFEST):
         with open(MANIFEST, newline="", encoding="utf-8") as f:
-            old = [r for r in csv.DictReader(f) if r["modality"] not in which]
+            old = [r for r in csv.DictReader(f) if not any(r["id"].startswith(PREFIX[m]) for m in which)]
     new = []
     for m in which:
         print(f"fetching {m} ...", flush=True)
