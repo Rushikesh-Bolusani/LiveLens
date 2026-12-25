@@ -61,3 +61,27 @@ def test_player_like_is_16_9_screen_image():
     im = tv.player_like(Image.new("RGB", (300, 300), (200, 30, 30)), random.Random(0))
     assert im.mode == "RGB" and abs(im.size[0] / im.size[1] - 16 / 9) < 0.05
     assert np.asarray(im)[:, :5].mean() < 40  # letterboxed: black side bars
+
+
+def _rows(**cols):
+    return {k: np.array(v) for k, v in cols.items()}
+
+
+def test_balance_views_evens_player_look_per_source_and_overall():
+    # source s: 2 real + 6 AI player rows; source t: 4 AI player rows only; 3 screen rows untouched
+    a = _rows(y=[0, 0] + [1] * 6 + [1] * 4 + [0, 1, 1], subset=["s"] * 8 + ["t"] * 4 + ["s"] * 3,
+              view=["player"] * 12 + ["screen"] * 3)
+    ix = tv.balance_views(np.arange(15), a)
+    pv = ix[a["view"][ix] == "player"]
+    assert (a["y"][pv] == 0).sum() == (a["y"][pv] == 1).sum() == 2  # s: 2 v 2, then overall 2 real v 2 of 6 AI
+    assert set(range(12, 15)) <= set(ix.tolist())
+
+
+def test_app_path_scores_frames_like_the_app():
+    # clip a: frames (mean of the two app views) 0.9, 0.8, 0.7 -> clear AI after 3 (settle hi 0.7); clip b: never clear
+    a = _rows(vid=["a"] * 8 + ["b"] * 4, y=[1] * 8 + [0] * 4, k=[0, 0, 1, 1, 2, 2, 3, 3, 0, 1, 2, 3],
+              view=["player", "player2"] * 4 + ["player"] * 4)
+    s = np.array([0.9, 0.9, 0.8, 0.8, 0.7, 0.7, 0.0, 0.0, 0.5, 0.5, 0.5, 0.6])
+    lab, p = tv.app_path(s, a, np.ones(12, bool))
+    assert lab.tolist() == [1, 0]
+    np.testing.assert_allclose(p, [0.8, 0.525])  # a stops at frame 3 (frame 4's 0.0 never seen); b: mean of all 4

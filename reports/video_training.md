@@ -255,3 +255,195 @@ Per generator, held-out / unseen / wild AI videos caught (score > 0.6 / > 0.5; l
   the round-3 head is kept as models/frame_head_r3.pt.
 - Next: finish the download (screencasts, gameplay barely reached), get real footage that matches the physics
   scenes (or drop that set), and draw player look for every source, not only round 3, so controls are not a class cue.
+
+## Round 4 (2026-12-25): player look on every source, both classes; the app's own decision path
+
+Asked for by Rushi in chat on 2026-12-25 ("The model needs video and audio training instead, because it is giving wrong readings"). Round-4 clips (re-fetched round 1-2 sources, `tools/fetch_video_r4.py`) per source / class: aigvd real 199, id real 1000, id AI 1000, ood AI 38, rapidata AI 341, wild AI 150
+
+Dev: **r4: player look balanced per source**: mean EER 5.8% + mean app-path real called AI 6.9%; **r4: balanced, varied real x3**: mean EER 6.6% + mean app-path real called AI 9.9%; **r4: balanced, player-look rows x2**: mean EER 5.6% + mean app-path real called AI 2.6%; **shipped (rounds 1-2)**: mean EER 11.7% + mean app-path real called AI 5.3% (trained on other splits' data mix); **r3 (not shipped)**: mean EER 7.2% + mean app-path real called AI 15.5% (trained on other splits' data mix)
+
+Chosen on dev: **r4: balanced, player-look rows x2**. Likely AI above 0.6 (scoring.UNCERTAIN); FPR columns give 0.6 / 0.5. APP PATH = frames scored as frame_ssl.score_frame does on a player-look grab, stopped by livelens.settle (EARLY video 0.35 / 0.7 after 3 frames; at most the clip's 4 frames).
+
+| Test (per video) | shipped (rounds 1-2) | r3 (not shipped) | r4 | n |
+|---|---|---|---|---|
+| real called AI: AIGVDBench, round-2 held-out (41) | 14.6% / 19.5% | 14.6% / 19.5% | 9.8% / 17.1% | 41 |
+| real called AI: AIGVDBench, round-3 held-out | 9.4% / 10.9% | 10.9% / 17.2% | 10.9% / 14.1% | 64 |
+| real called AI: GenBuster held-out | 5.0% / 5.6% | 5.6% / 6.7% | 4.4% / 5.6% | 180 |
+| real called AI: GenVideo held-out | 1.0% / 1.4% | 0.9% / 1.2% | 0.6% / 0.8% | 1425 |
+| real called AI: cartoon (archive.org, held-out items) | 18.4% / 26.3% | 2.6% / 2.6% | 1.3% / 1.3% | 76 |
+| real called AI: animation3d (archive.org, held-out items) | 58.7% / 60.3% | 17.5% / 20.6% | 15.9% / 19.0% | 63 |
+| real called AI: gameplay (archive.org, held-out items) | 0.0% / 0.0% | 0.0% / 0.0% | 0.0% / 0.0% | 1 |
+| real called AI: screencast (archive.org, held-out items) | nan% / nan% | nan% / nan% | nan% / nan% | 0 |
+| real called AI: CGI + cartoon (archive.org, held-out) | 36.7% / 41.7% | 9.4% / 10.8% | 7.9% / 9.4% | 139 |
+| real called AI: CGI + cartoon, player look | 18.0% / 20.9% | 2.9% / 6.5% | 2.9% / 4.3% | 139 |
+| real called AI: AIGVDBench r3, player look | 7.8% / 7.8% | 21.9% / 28.1% | 4.7% / 6.2% | 64 |
+| real called AI: Physics-IQ real footage (test only) | 42.9% / 47.6% | 52.4% / 57.1% | 42.9% / 47.6% | 21 |
+| GenBuster id fakes vs held-out real | 4.4% (0.993) | 4.9% (0.988) | 4.9% (0.990) | 386 (206 AI) |
+| GenBuster ood fakes vs held-out real | 2.3% (0.995) | 3.2% (0.995) | 2.8% (0.995) | 1180 (1000 AI) |
+| GenBuster wild fakes vs held-out real | 11.1% (0.958) | 10.6% (0.946) | 14.7% (0.938) | 330 (150 AI) |
+| unseen Veo/Sora/Kling (round-2 set) vs round-2 AIGVDBench real | 6.6% (0.973) | 4.9% (0.976) | 2.4% (0.977) | 163 (122 AI) |
+| Rapidata other generators, held-out prompts vs round-2 AIGVDBench real | 2.4% (0.979) | 7.3% (0.966) | 6.5% (0.972) | 87 (46 AI) |
+| ALL unseen Veo/Sora/Kling (rounds 2+3) vs all round-2/3 held-out real | 15.5% (0.888) | 8.2% (0.967) | 9.4% (0.968) | 586 (341 AI) |
+| round-3 held-out AI vs round-3 held-out real | 33.1% (0.727) | 15.2% (0.927) | 14.2% (0.926) | 467 (263 AI) |
+| physics benchmark, 30 2026 generators vs Physics-IQ real (all test only) | 49.6% (0.504) | 52.4% (0.536) | 47.6% (0.489) | 720 (699 AI) |
+| GenVideo held-out | 1.1% (1.000) | 1.2% (0.999) | 1.3% (0.999) | 2849 (1424 AI) |
+| real called AI, player look: AIGVDBench (YouTube) round 2 | 2.4% / 2.4% | 12.2% / 17.1% | 2.4% / 2.4% | 41 |
+| real called AI, APP PATH: AIGVDBench (YouTube) round 2 | 2.4% / 2.4% | 12.2% / 19.5% | 2.4% / 4.9% | 41 |
+| real called AI, player look: AIGVDBench (YouTube) round 3 | 7.8% / 7.8% | 21.9% / 28.1% | 4.7% / 6.2% | 64 |
+| real called AI, APP PATH: AIGVDBench (YouTube) round 3 | 7.8% / 7.8% | 21.9% / 28.1% | 4.7% / 6.2% | 64 |
+| real called AI, player look: GenBuster | 2.2% / 3.9% | 20.0% / 28.9% | 3.3% / 4.4% | 180 |
+| real called AI, APP PATH: GenBuster | 2.8% / 3.3% | 18.3% / 28.9% | 3.3% / 4.4% | 180 |
+| real called AI, player look: CGI + cartoon (archive.org) | 18.0% / 20.9% | 2.9% / 6.5% | 2.9% / 4.3% | 139 |
+| real called AI, APP PATH: CGI + cartoon (archive.org) | 18.7% / 20.9% | 2.9% / 6.5% | 2.9% / 4.3% | 139 |
+| real called AI, player look: mean of the sources above | 7.6% | 14.2% | 3.3% |  |
+| real called AI, APP PATH: mean of the sources above | 7.9% | 13.8% | 3.3% |  |
+| real called AI, APP PATH: all held-out real pooled | 8.7% / 9.7% | 13.2% / 20.5% | 3.3% / 4.7% | 424 |
+| APP PATH GenBuster wild vs all held-out real | 29.3% (0.803) | 20.7% (0.892) | 11.3% (0.952) | 575 (150 AI) |
+| AI caught, APP PATH: GenBuster wild | 54.0% / 54.7% | 77.3% / 79.3% | 78.0% / 82.7% | 150 |
+| APP PATH GenBuster ood vs all held-out real | 10.6% (0.931) | 5.3% (0.989) | 2.6% (0.997) | 463 (38 AI) |
+| AI caught, APP PATH: GenBuster ood | 73.7% / 84.2% | 100.0% / 100.0% | 97.4% / 100.0% | 38 |
+| APP PATH unseen Veo/Sora/Kling (all rounds) vs all held-out real | 18.5% (0.883) | 8.5% (0.970) | 8.0% (0.977) | 766 (341 AI) |
+| AI caught, APP PATH: unseen Veo/Sora/Kling (all rounds) | 66.3% / 73.3% | 94.4% / 95.9% | 88.9% / 90.6% | 341 |
+| APP PATH held-out AI, rounds 2-3 vs all held-out real | 26.9% (0.784) | 16.5% (0.922) | 15.3% (0.930) | 734 (309 AI) |
+| AI caught, APP PATH: held-out AI, rounds 2-3 | 46.9% / 54.7% | 81.6% / 84.5% | 68.9% / 72.5% | 309 |
+| APP PATH GenBuster id held-out AI vs all held-out real | 13.6% (0.931) | 10.7% (0.963) | 5.4% (0.990) | 631 (206 AI) |
+| AI caught, APP PATH: GenBuster id held-out AI | 78.2% / 83.0% | 91.3% / 95.6% | 92.7% / 94.2% | 206 |
+
+Per generator, held-out / unseen / wild AI videos caught (screen look, score > 0.6):
+
+| Generator | split | videos | shipped (rounds 1-2) | r3 (not shipped) | r4 |
+|---|---|---|---|---|---|
+| aigvd-Gen2 | held-out, r3-aigvd | 2 | 100% | 100% | 100% |
+| aigvd-Gen3 | held-out, r3-aigvd | 4 | 75% | 75% | 75% |
+| aigvd-I2V-EasyAnimate | held-out, r3-aigvd | 9 | 22% | 33% | 33% |
+| aigvd-I2V-LTX | held-out, r3-aigvd | 8 | 38% | 38% | 38% |
+| aigvd-I2V-Pyramid-Flow | held-out, r3-aigvd | 9 | 44% | 11% | 33% |
+| aigvd-I2V-SEINE | held-out, r3-aigvd | 5 | 40% | 40% | 40% |
+| aigvd-I2V-SVD | held-out, r3-aigvd | 7 | 29% | 29% | 57% |
+| aigvd-I2V-VideoCrafter | held-out, r3-aigvd | 5 | 60% | 100% | 80% |
+| aigvd-Jimeng | held-out, r3-aigvd | 6 | 100% | 100% | 100% |
+| aigvd-Luma | held-out, r3-aigvd | 6 | 100% | 100% | 100% |
+| aigvd-T2V-AccVideo | held-out, r3-aigvd | 4 | 25% | 50% | 75% |
+| aigvd-T2V-Cogvideox1.5 | held-out, r3-aigvd | 8 | 50% | 100% | 100% |
+| aigvd-T2V-EasyAnimate | held-out, r3-aigvd | 10 | 50% | 70% | 70% |
+| aigvd-T2V-HunyuanVideo | held-out, r3-aigvd | 4 | 50% | 100% | 50% |
+| aigvd-T2V-IPOC | held-out, r3-aigvd | 6 | 50% | 83% | 83% |
+| aigvd-T2V-LTX | held-out, r3-aigvd | 6 | 17% | 50% | 67% |
+| aigvd-T2V-Pyramid-Flow | held-out, r3-aigvd | 5 | 0% | 20% | 40% |
+| aigvd-T2V-RepVideo | held-out, r3-aigvd | 11 | 55% | 82% | 82% |
+| aigvd-T2V-VideoCrafter | held-out, r3-aigvd | 4 | 50% | 75% | 75% |
+| aigvd-T2V-Wan2.1 | held-out, r3-aigvd | 10 | 20% | 40% | 40% |
+| aigvd-V2V-Cogvideox1.5 | held-out, r3-aigvd | 9 | 33% | 56% | 56% |
+| aigvd-V2V-LTX | held-out, r3-aigvd | 4 | 0% | 50% | 50% |
+| aigvd-causvid_24fps | held-out, r3-aigvd | 5 | 80% | 100% | 80% |
+| aigvd-pika | held-out, r3-aigvd | 4 | 100% | 100% | 100% |
+| aigvd-vidu | held-out, r3-aigvd | 9 | 67% | 78% | 67% |
+| aigvd-wan | held-out, r3-aigvd | 5 | 100% | 100% | 100% |
+| alpha | held-out, r3-rapidata | 4 | 100% | 100% | 100% |
+| hailuo-02-i2v | held-out, r3-rapidata | 16 | 81% | 100% | 94% |
+| hunyuan | held-out, r3-rapidata | 7 | 100% | 100% | 100% |
+| marey | held-out, r3-rapidata | 6 | 100% | 100% | 100% |
+| marey-i2v | held-out, r3-rapidata | 15 | 93% | 100% | 100% |
+| mochi-1 | held-out, r3-rapidata | 5 | 100% | 80% | 100% |
+| phys-alayaworld | held-out, r3-rapidata | 20 | 25% | 30% | 25% |
+| phys-cosmos-2.5 | held-out, r3-rapidata | 24 | 50% | 71% | 62% |
+| phys-cosmos-3-nano | held-out, r3-rapidata | 22 | 14% | 32% | 14% |
+| phys-dream-x-world | held-out, r3-rapidata | 25 | 44% | 60% | 56% |
+| phys-dreamina-seedance-2.0 | held-out, r3-rapidata | 22 | 32% | 45% | 45% |
+| phys-dreamina-seedance-2.5 | held-out, r3-rapidata | 23 | 35% | 35% | 30% |
+| phys-flux-3-max | held-out, r3-rapidata | 29 | 41% | 41% | 48% |
+| phys-flux-3-video | held-out, r3-rapidata | 23 | 43% | 48% | 39% |
+| phys-gemini-omni-1.1-flash | held-out, r3-rapidata | 22 | 55% | 55% | 50% |
+| phys-gemini-omni-1.2-flash | held-out, r3-rapidata | 23 | 43% | 43% | 43% |
+| phys-gemini-omni-flash | held-out, r3-rapidata | 22 | 41% | 45% | 27% |
+| phys-grok-imagine-video | held-out, r3-rapidata | 24 | 42% | 54% | 46% |
+| phys-grok-imagine-video-1.5 | held-out, r3-rapidata | 24 | 42% | 29% | 33% |
+| phys-happyhorse-1.0 | held-out, r3-rapidata | 23 | 35% | 43% | 52% |
+| phys-minimax-h3 | held-out, r3-rapidata | 21 | 62% | 81% | 76% |
+| phys-mischief-1 | held-out, r3-rapidata | 23 | 35% | 48% | 39% |
+| phys-odyssey-3-demo | held-out, r3-rapidata | 26 | 31% | 42% | 38% |
+| phys-pixverse-v5.6 | held-out, r3-rapidata | 27 | 41% | 52% | 52% |
+| phys-sana-wm | held-out, r3-rapidata | 20 | 75% | 80% | 60% |
+| phys-seedance-v1.5-pro | held-out, r3-rapidata | 27 | 41% | 48% | 56% |
+| phys-vidu-q3-pro | held-out, r3-rapidata | 27 | 30% | 44% | 30% |
+| phys-wan-2.5-preview | held-out, r3-rapidata | 21 | 43% | 38% | 43% |
+| phys-wan-2.6 | held-out, r3-rapidata | 20 | 35% | 50% | 50% |
+| phys-wan-2.7 | held-out, r3-rapidata | 22 | 41% | 45% | 50% |
+| phys-wan-3.0 | held-out, r3-rapidata | 22 | 36% | 36% | 32% |
+| phys-yume-1.5 | held-out, r3-rapidata | 28 | 43% | 46% | 54% |
+| pika | held-out, r3-rapidata | 8 | 100% | 100% | 100% |
+| pika2.2 | held-out, r3-rapidata | 4 | 100% | 100% | 100% |
+| ray2 | held-out, r3-rapidata | 5 | 80% | 80% | 80% |
+| seedance-1-pro | held-out, r3-rapidata | 6 | 100% | 100% | 100% |
+| seedance-1-pro-i2v | held-out, r3-rapidata | 15 | 80% | 80% | 93% |
+| wan2.1 | held-out, r3-rapidata | 7 | 100% | 100% | 100% |
+| alpha | held-out, rapidata | 5 | 100% | 100% | 100% |
+| hunyuan | held-out, rapidata | 4 | 100% | 100% | 100% |
+| marey | held-out, rapidata | 6 | 100% | 100% | 100% |
+| mochi-1 | held-out, rapidata | 7 | 100% | 71% | 86% |
+| pika | held-out, rapidata | 5 | 100% | 100% | 100% |
+| pika2.2 | held-out, rapidata | 8 | 100% | 100% | 100% |
+| ray2 | held-out, rapidata | 3 | 100% | 100% | 100% |
+| seedance-1-pro | held-out, rapidata | 3 | 100% | 100% | 100% |
+| wan2.1 | held-out, rapidata | 5 | 100% | 100% | 100% |
+| aigvd-Opensora | unseen, r3-aigvd | 25 | 92% | 100% | 96% |
+| aigvd-Sora | unseen, r3-aigvd | 27 | 96% | 96% | 96% |
+| aigvd-T2V-Open-Sora | unseen, r3-aigvd | 31 | 29% | 58% | 35% |
+| aigvd-kling | unseen, r3-aigvd | 28 | 82% | 86% | 86% |
+| kling-v2.1-master | unseen, r3-rapidata | 26 | 100% | 100% | 100% |
+| phys-kling-2.6-pro | unseen, r3-rapidata | 19 | 37% | 37% | 32% |
+| phys-kling-3.0-pro | unseen, r3-rapidata | 24 | 62% | 67% | 58% |
+| phys-veo-3.1 | unseen, r3-rapidata | 22 | 64% | 55% | 59% |
+| phys-veo-3.1-fast | unseen, r3-rapidata | 24 | 54% | 50% | 54% |
+| sora | unseen, r3-rapidata | 28 | 93% | 93% | 93% |
+| veo2 | unseen, r3-rapidata | 24 | 88% | 88% | 83% |
+| veo3 | unseen, r3-rapidata | 30 | 97% | 100% | 97% |
+| kling-v2.1-master | unseen, rapidata | 25 | 96% | 100% | 100% |
+| sora | unseen, rapidata | 25 | 100% | 100% | 100% |
+| veo2 | unseen, rapidata | 23 | 91% | 100% | 96% |
+| veo3 | unseen, rapidata | 24 | 100% | 100% | 100% |
+| veo31 | unseen, rapidata | 25 | 100% | 100% | 100% |
+| gen4.5 | GenBuster wild | 10 | 90% | 90% | 90% |
+| hailuo2.3 | GenBuster wild | 20 | 80% | 75% | 80% |
+| pixverse_v5 | GenBuster wild | 10 | 90% | 90% | 90% |
+| seedance1.5_pro | GenBuster wild | 20 | 75% | 85% | 80% |
+| seedance2.0 | GenBuster wild | 15 | 47% | 53% | 60% |
+| wan2.5 | GenBuster wild | 10 | 80% | 90% | 80% |
+| wan2.6 | GenBuster wild | 10 | 80% | 70% | 70% |
+| kling2.5_turbo | GenBuster wild | 15 | 93% | 100% | 100% |
+| kling2.6 | GenBuster wild | 20 | 85% | 90% | 85% |
+| sora2 | GenBuster wild | 10 | 70% | 70% | 70% |
+| veo3.1 | GenBuster wild | 10 | 80% | 90% | 90% |
+
+### Round 4 notes and decision
+
+- Data (`tools/fetch_video_r4.py`; per-clip manifests in dataset_manifests/video_r4): the round 1-2 raw clips had been
+  deleted, so a subset was fetched again on a slow shared line and given the same four views as every round-4 clip
+  (as captured, screen look, player look, and the player frame re-compressed as `frame_ssl.score_frame` does):
+  GenBuster-Bench (MIT) all 1000 id real + 1000 id fake + 150 wild + 38 ood fakes (the ood download was stopped);
+  AIGVDBench (CC BY 4.0) 199 of the 200 round-2 real YouTube clips; Rapidata text-2-video (Apache-2.0) 341 of the
+  342 round-2 pool clips. GenVideo was not fetched again (1 GB a shard at this speed); it has no player-look rows, so it
+  adds no player-look cue either way. Round-3 features (with player look) and round 1-2 features were reused as is.
+- Recipe: in training, player-look rows are evened out real vs AI within each source that has both, then across all
+  sources (`balance_views`), so the controls are no sign of AI. Three candidates; chosen on dev by mean per-source EER
+  (screen + app path) + mean app-path real-called-AI. The test was scored once for the final run.
+- Disclosure: before the round-4 clips arrived, one dry run of the same code on the old features only was scored on
+  test too (YouTube real with player look 10.9%, the same candidate won on dev). Nothing was changed after it.
+- GenBuster rows for every head differ from round 3's table (e.g. GenBuster real, shipped 2.8% -> 5.0%) because the
+  GenBuster clips were re-fetched and their frames re-drawn (from frame 8, 12 apart); the three heads share them.
+- App path: scoring clips like `livelens.decide_early` (frame = mean of the two views, `settle` 0.35 / 0.7 after 3
+  frames) gives the same calls as the per-video mean within one clip on every set: the mean-based early stop does not
+  let one confident frame flip a real video. **No fusion or threshold change.** Limits: our clips give 4 frames in the
+  first ~1.5 s, the app takes one a second for 3-8 s; audio fusion (voice weight 0.4) was not tested here.
+- Better than shipped: real called AI on the app path, all held-out real pooled 8.7% -> 3.3% (YouTube r3 7.8% -> 4.7%,
+  CGI + cartoon 18.7% -> 2.9%, round-2 YouTube 2.4% -> 2.4%); screen look CGI + cartoon 36.7% -> 7.9%, GenVideo
+  1.0% -> 0.6%, GenBuster 5.0% -> 4.4%; app-path EER GenBuster wild 29.3% -> 11.3%, unseen Veo / Sora / Kling
+  18.5% -> 8.0%, GenBuster id 13.6% -> 5.4%. Against r3 it keeps the CGI / cartoon and unseen-generator gains and
+  removes r3's player-look false positives (pooled 13.2% -> 3.3%).
+- Worse than shipped: GenBuster real with player look 2.2% -> 3.3% (4 -> 6 of 180; app path 5 -> 6), GenBuster wild
+  EER on the plain screen look 11.1% -> 14.7% (on the app path it improves, above), Rapidata held-out-prompt EER on the
+  screen look 2.4% -> 6.5% (87 videos). Against r3 it catches fewer held-out round 2-3 AI on the app path
+  (81.6% -> 68.9%; shipped 46.9%) and slightly fewer unseen (94.4% -> 88.9%; shipped 66.3%): the price of fewer false
+  alarms.
+- **Decision: shipped.** models/frame_head.pt is now the round-4 head (the round-2 head stays in git history;
+  frame_head_r3.pt stays as the round-3 experiment). Physics-benchmark scenes are still unsolved (EER ~48%).
