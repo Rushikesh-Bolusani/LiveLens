@@ -64,6 +64,11 @@ Detector heads trained for LiveLens, and their training data
     https://huggingface.co/datasets/multispeak/accent-synthetic-voices (commit fabd3edc)
   Synthetic TTS Dataset by @skypro1111 - CC BY 4.0
     https://huggingface.co/datasets/skypro1111/elevenlabs_dataset (commit 04dec809)
+  (models/voice_head_r4.pt, an experiment that is not shipped, adds: LALM-emotional-damage/gpt-4o-mini-tts - MIT;
+  LALM-emotional-damage/cosyvoice-clone - MIT; darknight054/med-mts-audio-kokoro-82m - Apache-2.0;
+  unlimitedbytes/hailuo-ai-voices - MIT; openslr/librispeech_asr test.other - CC BY 4.0; edinburghcstr/ami SDM -
+  CC BY 4.0. Test only: WpythonW/elevenlabs_multilingual_v2-technical-speech - Apache-2.0; google/fleurs en_us -
+  CC BY 4.0. Revisions in tools/fetch_voice_r4.py.)
 
 Datasets used only to test (not used to train anything shipped): HAP-E
 (browndw/human-ai-parallel-corpus, MIT), textsightai/ai-text-detection-benchmark-2026
