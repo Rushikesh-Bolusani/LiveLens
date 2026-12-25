@@ -20,8 +20,9 @@ function wrongBox(el, where) {
   return {
     open() {
       ask("What is it really?", [["Made by a person", 0], ["AI-made", 1]], async label => {
-        if (await api().feedback_consent() !== null) return send(label, null);
-        ask("Save this correction on this PC to improve LiveLens? Only numbers from the detector are kept, never the picture, text or sound.",
+        if (await api().feedback_consent() === true) return send(label, null);  // after "Not now" it asks again: the way back in
+        ask(where === "pill" ? "Save on this PC? Only detector numbers, never the content."  // the pill is small
+                             : "Save this correction on this PC to improve LiveLens? Only numbers from the detector are kept, never the picture, text or sound.",
             [["Save", true], ["Not now", false]], save => send(label, save));
       });
     },
